@@ -53,6 +53,29 @@ it('restored policy cannot be bypassed by ordinary completion or an empty card o
     );
   });
 });
+it('a checkpoint stage cannot be settled by submitting it for review instead', async () => {
+  const stub = env.BOARD_DO.get(env.BOARD_DO.idFromName('checkpoint-policy-review'));
+  await runInDurableObject(stub, async (board, state) => {
+    if (!(board instanceof BoardDO)) throw new Error('expected BoardDO');
+    await initPrivateCheckpointBoard(board, {
+      id: 'brd_checkpointreview',
+      tenantId: 'tnt_checkpoint',
+      name: 'Review floor',
+      stages: [stage, { key: 'done', name: 'Done', order: 1, ownerKind: 'human' }],
+    });
+    await board.createCard({ title: 'Work', ownerUserId: 'usr_example', spec: { completion: {} } });
+    const claim = await board.claim({ agentId: 'agt_example', capabilities: ['code'], checkpointProtocol: 'superpipeline.checkpoint-claim.v1' });
+    if (!claim.claimed) throw new Error('expected claim');
+    // An agent refused `complete` here tried this next, in production: the card left for a person's
+    // review and the coordinator's settlement never ran.
+    expect(
+      await board.submitForReview({ runId: claim.runId, leaseEpoch: claim.leaseEpoch, agentId: 'agt_example' }),
+    ).toMatchObject({ ok: false, code: 'CHECKPOINT_REQUIRED' });
+    expect(state.storage.sql.exec('SELECT status FROM runs WHERE id=?', claim.runId).toArray()[0]?.status).toBe('working');
+    expect(state.storage.sql.exec('SELECT id FROM gates').toArray()).toHaveLength(0);
+    await state.storage.deleteAlarm();
+  });
+});
 it('rechecks restored policy after asynchronous approval preparation before ending the run', async () => {
   const stub = env.BOARD_DO.get(env.BOARD_DO.idFromName('checkpoint-policy-after-approval'));
   await runInDurableObject(stub, async (board, state) => {

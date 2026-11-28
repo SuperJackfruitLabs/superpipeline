@@ -350,6 +350,11 @@ export async function submitForReview(deps: RunVerbsDeps, input: RunVerbInput & 
   if (!auth.ok) return auth;
   const run = auth.run;
   const cardId = run.card_id as string;
+  // A checkpoint stage settles only through the coordinator, exactly as `complete` refuses: a review
+  // gate opened here would move the card on with nothing checked.
+  if (hasCheckpointPolicy(deps.stages().find((stage) => stage.key === run.stage_key))) {
+    return { ok: false, code: 'CHECKPOINT_REQUIRED', message: 'this stage requires coordinator checkpoint settlement, which is not enabled' };
+  }
   const now = deps.now();
   deps.sql.exec(`UPDATE runs SET status = 'ended', outcome = 'submitted', ended_at = ? WHERE id = ?`, now, input.runId);
   deps.cancelElicitationsForRun(input.runId);

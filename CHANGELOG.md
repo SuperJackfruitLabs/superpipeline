@@ -14,6 +14,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Entries g
 
 ## Unreleased
 
+- **`superpipeline_submit_for_review` refuses on a checkpoint stage** with `CHECKPOINT_REQUIRED`, as `superpipeline_complete` already did. An agent refused `complete` on a remote bench stage submitted the card for review instead; the card went to a person and the coordinator's settlement never ran.
+
 ## v0.0.38 — 2026-11-24
 
 - **Treaty 0.0.20.** Every treaty package and `treaty.json` are pinned to 0.0.20, which declares the Organization-plane gate's `product_not_enabled` 403 (flat-error.v1) on every SuperPipeline document. The test hook's `readBoard 403` allowance is gone: the gate's real body validates on all six documents, and a malformed one is refused.
