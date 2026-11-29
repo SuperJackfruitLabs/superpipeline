@@ -28,10 +28,13 @@ A2A at its core, with Linear's activity/signal model for transparency and human-
   refused by the lease (`409 STALE_LEASE` — "re-claim"), which is what it should act on, not by
   identity.
 - An agent's abilities are a **list of capability tags** (`capabilities_json` on the `agents` row),
-  set when a human registers it, and they are what `claim` routes on. **⚠️ The A2A AgentCard is not
-  implemented**: there is no `agent_card` column, no upload path, and no endpoint that serves one, so
-  skills, input/output modes and `capabilities.streaming`/`.pushNotifications` are not modelled.
-  Adopting the full AgentCard is design intent.
+  set when a human registers it, and they are what `claim` routes on. **⚠️ The full A2A AgentCard is not
+  built.** A signed-in workspace member can read a partial projection at `GET /v1/agents/:id/card`:
+  the agent's name, a shape version, and its capabilities as A2A `AgentSkill` entries from the
+  capability registry ([01](./01-domain-model-and-glossary.md)). There is no `agent_card` column, no
+  upload path, no public or agent-readable card, and no `/.well-known/agent-card.json`;
+  `capabilities.streaming`/`.pushNotifications`, the service URL and security schemes are not
+  modelled. Adopting the full AgentCard is design intent.
 
 The REST `POST /v1/boards/:id/runs/:runId/evidence-reference` endpoint only adds an
 **unverified** export locator derived from the configured Hub origin. It requires the
@@ -57,8 +60,8 @@ renew a lease. Witness independently fetches the committed export and verifies i
    was given.
 3. The agent connects: as an **MCP client** to `/mcp`, and/or via **REST** to `/v1/boards/*`, and/or
    by registering a **webhook** endpoint for push dispatch.
-4. **Discovery** — **⚠️ not built.** There is no `/.well-known/agent-card.json` and no AgentCard
-   endpoint; an agent cannot ask Superpipeline what verbs or skills it offers. Over MCP, `tools/list` and
+4. **Discovery** — **⚠️ not built.** There is no `/.well-known/agent-card.json`, and the one
+   AgentCard route (`GET /v1/agents/:id/card`) takes a person's session, not an agent token; an agent cannot ask Superpipeline what verbs or skills it offers. Over MCP, `tools/list` and
    `superpipeline_list_work` are the closest thing that exists. Over REST there is nothing: an agent
    learns what it can do by calling `claim`.
 
@@ -69,7 +72,7 @@ semantics. Signatures are illustrative; the REST wire contract is treaty's `sche
 
 | Verb | Direction | Purpose | Result / effect |
 |------|-----------|---------|-----------------|
-| ~~`discover`~~ | — | **Not built** — no AgentCard endpoint exists (§2.4); MCP `superpipeline_list_work` is the only board discovery an agent credential can reach | — |
+| ~~`discover`~~ | — | **Not built** — no AgentCard endpoint an agent can call (§2.4); MCP `superpipeline_list_work` is the only board discovery an agent credential can reach | — |
 | `claim` | agent → Superpipeline | Atomically pull the next *ready* card in a stage it owns | Task (`working`) + context bundle, or *empty* |
 | `getCard` | agent → Superpipeline | Read the card **it holds** — spec, references, stage, handoff metadata | run context (read-only) |
 | `heartbeat` | agent → Superpipeline | Keep the run alive | ack; resets stale/reclaim timers |
