@@ -46,8 +46,9 @@ current source when extending an integration.
 - `@superpipeline/contract`, `@superpipeline/agent-sdk`, and the CLI are private workspace packages,
   not published npm dependencies. External clients use the wire API; the SDK is a reference
   implementation in this repository.
-- `/mcp` accepts an issued `spa_` agent bearer token. Its discovery metadata does not provide a
-  working OAuth authorization server; configure the bearer explicitly. The REST surface also
+- `/mcp` accepts an issued `spa_` agent bearer token in every deployment. When `ORG_PLANE_ISSUER`
+  is set (production and staging), it also accepts Accounts tokens issued for its own audience,
+  `<ORG_PLANE_AUDIENCE>/mcp`, and refuses tokens for any other audience. The REST surface also
   supports configured hub-issued credentials with fleet/principal mappings.
 - Production dispatch authority and workspace membership are separate. See the
   [CLI's authority model](packages/cli/README.md) and [deployment configuration](apps/api/wrangler.jsonc).

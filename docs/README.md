@@ -14,8 +14,9 @@ Two things to know before you design anything:
 
 - **`@superpipeline/agent-sdk` and `@superpipeline/contract` are `private: true` and unpublished.** Nothing
   outside this repo can depend on them. You will be making HTTP calls yourself.
-- **`/mcp` has no OAuth authorization server.** It is a Resource Server *shell* over a bearer token.
-  Configure your client with a `spa_` token; do not build an authorization flow.
+- **`/mcp` is a Resource Server over a bearer token, with no authorization server of its own.**
+  A `spa_` token works everywhere. With `ORG_PLANE_ISSUER` set (production and staging), Accounts
+  tokens whose `aud` is `<ORG_PLANE_AUDIENCE>/mcp` work too, and discovery leads to Accounts.
 
 ## How to read these documents
 

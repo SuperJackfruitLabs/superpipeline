@@ -143,11 +143,14 @@ written: every agent read `'offline'` from the day it was created, including whi
 lease, and REST is the only transport an agent has ever had. Liveness is knowable from `runs` in
 the board DO, which is where a claim actually happens.
 
-**An AgentCard is served, as a projection.** `GET /v1/agents/:id/card` renders the agent's
+**A partial AgentCard is served, as a projection.** `GET /v1/agents/:id/card` (a signed-in member,
+not an agent token) renders the agent's
 capabilities as A2A `AgentSkill` entries read from the capability registry — a projection of those
 rows rather than a translation of them, which is why the registry's columns carry A2A's field
 names. A capability the registry has no row for still appears, degraded to its key: a card that
-omitted a tag the agent routes on would disagree with the claim predicate.
+omitted a tag the agent routes on would disagree with the claim predicate. The rest of the A2A
+AgentCard (service URL, security schemes, streaming and push flags, a well-known discovery path) is
+**not built** ([04 §2](./04-agent-contract.md)).
 
 ### Board
 A named workspace surface within a tenant containing one pipeline and its cards. Fields:
@@ -381,7 +384,7 @@ Events drive the WebSocket broadcast to UI clients and the webhook dispatch to s
 | **Schedule** | A board-level declaration that mints a new card on a cadence; a restricted rule grammar (not cron), an IANA timezone, fired by the Worker's 5-minute cron |
 | **Project** | A tenant-level, D1-held grouping of cards that spans boards; purely informational, never on a claim/advance path |
 | **Milestone** | An ordered checkpoint inside one Project; a card's milestone must belong to the card's own project |
-| **AgentCard** | A2A capability/discovery document for an agent |
+| **AgentCard** | A2A capability/discovery document for an agent. **⚠️ Only a partial projection is built** (`GET /v1/agents/:id/card`: name and skills, for signed-in members); discovery is not |
 | **Seat** | What an account may do inside one plane — superpipeline's `memberships.role`. Local, never unified with another plane's, never inferred from a post |
 | **Post** | What a principal is *for*: duties, required capabilities, authority, how it is judged. The Organization plane's Role. **Does not exist yet** |
 | **Capability tag** | The `key` of a Capability — the string a stage and an agent both carry, and the whole of what routing compares |

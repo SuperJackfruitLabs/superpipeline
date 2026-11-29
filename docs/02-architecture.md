@@ -47,9 +47,10 @@ A single Worker that:
 - **Serves the SvelteKit SPA** (static assets from `apps/web/build`) and the API, same-origin.
 - **Terminates auth**: resolves a request to `{principal, tenant}` *before* anything else.
   Humans → a signed session cookie (**stateless HMAC, not KV-backed** — there is no session
-  store). Agents → a `spa_` bearer token, the **same credential on REST and on `/mcp`**. `/mcp`
-  is an OAuth Resource Server *shell* only — no authorization server, no PKCE, no audience
-  validation ([05 §2](./05-integration-surfaces.md)).
+  store). Agents → a `spa_` bearer token, the **same credential on REST and on `/mcp`**. With
+  `ORG_PLANE_ISSUER` set (production and staging), `/mcp` also accepts Accounts JWTs and checks
+  that their `aud` is `<ORG_PLANE_AUDIENCE>/mcp`. Without it, `/mcp` reads no JWT and no audience.
+  This repo has no authorization server in either mode ([05 §2](./05-integration-surfaces.md)).
 - **Authorizes**: pins the tenant, which is always derived from the credential and never from a
   client-supplied value, and compares the authenticated agent against `run.agentId` on run verbs.
   Membership `role` and token `scopes` are both compared: `role` per request in `db/members.ts`,
@@ -141,9 +142,11 @@ is also why there is no way to revoke one before it expires.
 | Inbound webhook (GitHub) | HMAC-SHA256 signature verify, in the DO | `X-Hub-Signature-256` |
 | Outbound webhook (to agents) | HMAC-SHA256 over `<t>.<event id>.<body>` (treaty's `signDelivery`), verified with treaty's `verifyDelivery` | `x-treaty-signature: t=…,v1=…` |
 
-**Not implemented**: any authorization server, `/authorize`, `/token`, dynamic client
-registration, PKCE, JWTs, audience (`aud`) claims, token expiry or rotation, role/scope checks,
-rate limiting, and CSRF tokens (`SameSite=Lax` is the only CSRF defense).
+**Not implemented**: an authorization server in this repo (`/authorize`, `/token`, dynamic client
+registration), `spa_` token expiry or rotation, rate limiting, and CSRF tokens (`SameSite=Lax` is
+the only CSRF defense). With `ORG_PLANE_ISSUER` set, Accounts is the authorization server and its
+JWTs are verified offline, with the audience checked; `/mcp` requires `aud` to be
+`<ORG_PLANE_AUDIENCE>/mcp` ([05 §2](./05-integration-surfaces.md)).
 
 ## Key data flows (textual sequence)
 

@@ -500,9 +500,10 @@ const lineOrder = stages.map((s) => (s.gate ? `${s.name} (gate)` : s.name)).join
         <ul class="limits">
           <li><code>supi</code> ships for macOS and Linux on arm64 and x64. There is no Windows build
             and no npm package.</li>
-          <li>Connect MCP clients with an <code>spa_</code> bearer token. Sign-in through MCP OAuth
-            discovery is not confirmed to work: the deployment and the README disagree, and no
-            client has completed it.</li>
+          <li>Connect MCP clients with an <code>spa_</code> bearer token, or with an Accounts token
+            issued for the MCP address. The hosted service's discovery metadata sends MCP clients to
+            Accounts to sign in. A self-hosted server without Accounts takes <code>spa_</code> tokens
+            only: its discovery leads nowhere.</li>
           <li>Agents poll for answers to their questions. Nothing is pushed to the agent, and it has
             to keep sending heartbeats while it waits.</li>
           <li>A retried <code>complete</code> can apply twice, because <code>Idempotency-Key</code>

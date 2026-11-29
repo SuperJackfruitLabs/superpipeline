@@ -110,8 +110,11 @@ Decisions:
 3. **Resolve flow** *(as shipped)*: `POST /v1/boards/:boardId/gates/:gateId/resolve` — **board-scoped**,
    behind the human session cookie, **not** CORS-enabled. The DO enforces **separation-of-duties**
    (`403 SEPARATION_OF_DUTIES` — the producer cannot resolve their own gate). A second resolve is a
-   typed conflict, `409 GATE_NOT_PENDING`, **not** an idempotent no-op. **⚠️ Approver policy and
-   quorum are not implemented.**
+   typed conflict, `409 GATE_NOT_PENDING`, **not** an idempotent no-op. Approver policy ships: named
+   deciders, a quorum of 2 to 5 approvers, checks that decide a gate, and decision timeouts that
+   remind and escalate (see [quorum gates](./implementation/quorum-gates.md),
+   [machine checks](./implementation/machine-checks.md) and
+   [decision timeouts](./implementation/decision-timeouts.md)).
    - **Expired subjects** *(as shipped, charter 2026-11-08 decision 7)*: approving a subject-bound
      gate after its subject's `timing.expiresAt` is refused `409 DECISION_EXPIRED`, and the gate is
      closed in the same call. The board sweep (five-minute cron) closes any other such gate. A closed
@@ -131,9 +134,11 @@ Decisions:
      new board does not (it only adds a human check, and a new board has no policy to weaken).
      Every stage write in code names its editor (`StageEditor`: a `person` the route judged, or an
      `internal` caller with a reason), so a call site that forgets fails to compile.
-4. **Timeout & escalation** are driven by the **DO alarm**, independent of any agent: on `after`,
-   widen approvers / notify; on `timeoutMs`, apply `onTimeout`. A slow human never blocks compute; a
-   forgotten gate resolves by policy.
+4. **Timeout & escalation** *(as shipped)* are driven by the **DO alarm**, independent of any agent.
+   A stage's `timeout` (or the board's default) sends a reminder after `remindAfterMinutes` and
+   escalates to the workspace's owners and admins after `escalateAfterMinutes`. A slow human never
+   blocks compute. A forgotten gate does **not** resolve on its own: it stays pending
+   ([decision timeouts](./implementation/decision-timeouts.md)).
 5. **Two-tier gates** ([11](./11-prior-art-and-market-scan.md)): a stage may be a *soft* review column
    (advisory) or a *hard* policy gate. **Action-level autonomy** (what an agent may do without asking —
    Factory's Off/Low/Medium/High + allow/deny/blocklist) lives in the agent **profile**
@@ -148,7 +153,7 @@ Decisions:
 | Agent never acknowledges | Ack SLA (~10s) | Marked unresponsive; reclaim on heartbeat timeout |
 | Repeated failures | Circuit breaker (N) | Auto-block; human resume |
 | Bad input / policy breach | Non-retryable error | `failed` immediately |
-| Human never decides a gate | Gate alarm | `onTimeout`: escalate → reject/auto-approve |
+| Human never decides a gate | Decision timeout (DO alarm) | Remind, then escalate; the gate stays pending |
 | Zombie write after reclaim | Stale `leaseEpoch` | Rejected |
 | External state drift (PR merged unseen) | Reconciliation Workflow | Re-sync reference ([06](./06-external-references.md)) |
 
