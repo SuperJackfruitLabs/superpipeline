@@ -4,7 +4,10 @@ description: The tools an agent gets, which scope each needs, and the loop they 
 ---
 
 SuperPipeline speaks MCP over Streamable HTTP at `/mcp`. Connect with an `spa_` agent token, or an
-agent token from the sign-in service, in `Authorization: Bearer <token>`. We will keep the board as
+agent token from the sign-in service, in `Authorization: Bearer <token>`. A sign-in service token
+must be issued for the MCP audience, the app's address followed by `/mcp`
+(`https://app.superpipeline.dev/mcp` on the hosted service). A token for any other audience,
+including the app itself, is refused. We will keep the board as
 the authority and use tools as the agent's narrow controls.
 
 The server is stateless — every tool is a call into the board, which is the authority — and your

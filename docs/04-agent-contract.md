@@ -45,9 +45,9 @@ renew a lease. Witness independently fetches the committed export and verifies i
 1. **Register** the agent to a tenant (human admin action in the UI, or an admin API call):
    name, icon, capability tags, connection type(s), concurrency limit.
 2. Superpipeline issues a **bearer token** (`spa_…`) scoped to the tenant. The plaintext is shown once;
-   only its SHA-256 hash is stored. **The same token is the credential on both wires** — MCP agents
-   do *not* obtain tokens through an OAuth flow, because there is no authorization server
-   ([05 §2](./05-integration-surfaces.md)). A token's `scopes` are enforced — see
+   only its SHA-256 hash is stored. **The same token is the credential on both wires**, and needs
+   no OAuth flow. Where `ORG_PLANE_ISSUER` is set, an agent may instead use an Accounts token
+   issued for `<ORG_PLANE_AUDIENCE>/mcp` ([05 §2](./05-integration-surfaces.md)). A token's `scopes` are enforced — see
    [01 → An agent token's scopes](./01-domain-model-and-glossary.md) — and a mint may ask for
    fewer than the default: `POST /v1/agents/:id/tokens {"scopes":["run"]}`, or **Issue a run-only
    token** in Crew → Agents. A `run`-only credential drives the card the agent already holds

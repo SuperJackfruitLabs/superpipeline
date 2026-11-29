@@ -57,24 +57,42 @@ harness becomes a board worker.
 
 ### Auth — what `/mcp` actually is (read this before building against it)
 
-`/mcp` is an **OAuth 2.0 *Resource Server shell* over a bearer token**. It is not an OAuth 2.1
-deployment, and an integrator who plans for one will build the wrong client.
+`/mcp` is an **OAuth 2.0 Resource Server over a bearer token**. It runs in one of two modes, and
+`ORG_PLANE_ISSUER` picks the mode (`apps/api/src/mcp/auth.ts`, `apps/api/src/auth/org-plane.ts`).
+This repo contains no authorization server in either mode: no `/authorize`, no `/token`, no dynamic
+client registration and no PKCE of its own. In plane mode, Accounts is the authorization server.
 
-**What exists.** An unauthenticated request gets `401` with
-`WWW-Authenticate: Bearer resource_metadata="<origin>/.well-known/oauth-protected-resource"`, and
-that path serves RFC 9728 protected-resource metadata.
+**In both modes**, an unauthenticated request gets `401` with
+`WWW-Authenticate: Bearer resource_metadata="<metadata URL>"`, and that URL serves RFC 9728
+protected-resource metadata. A **`spa_` agent token** works in both modes. It is the *same*
+credential as the REST surface, matched by SHA-256 hash against `agent_tokens`, and it is checked
+before anything else.
 
-**What does not exist — anywhere in this repo.** There is no authorization server, no `/authorize`,
-no `/token`, no dynamic client registration, no PKCE, no refresh tokens, no scope enforcement, and
-**no audience**: nothing mints, carries, or validates an `aud` claim, and there are no JWTs at all
-(the session cookie is a base64url+HMAC blob, not a JWT). Earlier drafts of this section described
-that flow in the present tense. None of it was ever built.
+#### Plane mode (`ORG_PLANE_ISSUER` set)
 
-**The two credentials `/mcp` accepts** (`apps/api/src/mcp/auth.ts`):
+This is how production and staging run: `apps/api/wrangler.jsonc` sets `ORG_PLANE_ISSUER` to the
+Accounts issuer for both.
 
-1. A **`spa_` agent token** — the *same* credential as the REST surface, matched by SHA-256 hash
-   against `agent_tokens`. This is the only credential that works against a deployed server.
-2. A **dev bearer** `<tenantId>:<agentId>:<comma-separated-capabilities>` — accepted **only** when
+- `/mcp` accepts Accounts JWTs whose `aud` is `<ORG_PLANE_AUDIENCE>/mcp` (string or array). They are
+  verified offline against `ORG_PLANE_JWKS_URL`. A token for the app's own audience is refused at
+  `/mcp`, and an MCP token is refused by the app. `spa_` tokens keep working.
+- The dev bearer is not accepted.
+- The `401` names `<app>/.well-known/oauth-protected-resource/mcp`, and that document lists
+  `authorization_servers: [<ORG_PLANE_ISSUER>]`. A spec-following MCP client completes discovery
+  and consent at Accounts.
+- A human token gets the read tools only (no claim or run verbs). An agent token acts as that
+  agent, with its own row's capabilities. A service token is refused. An org whose `ent` lacks
+  `superpipeline` gets `403 {"error":"product_not_enabled","org":"<org_>"}`.
+- If `ORG_PLANE_ISSUER` is set but the other plane settings are missing or malformed, `/mcp`
+  refuses everything except `spa_` tokens rather than fall back to standalone mode.
+
+#### Standalone mode (`ORG_PLANE_ISSUER` unset)
+
+This is a self-hosted deployment without Accounts. No JWT is parsed and no `aud` claim is read.
+`/mcp` accepts two credentials:
+
+1. A **`spa_` agent token**. This is the only credential that works against a deployed server.
+2. A **dev bearer** `<tenantId>:<agentId>:<comma-separated-capabilities>`, accepted **only** when
    the server runs with `DEV_AUTH=true`. It is parsed, not verified: it asserts its own tenant,
    identity and capabilities with no secret involved. Local and test use only.
 
@@ -83,19 +101,6 @@ that flow in the present tense. None of it was ever built.
 > client that follows the `401` and tries to run the authorization flow **will fail at the next
 > hop**. Configure your client with a `spa_` token directly instead. A real Authorization Server is
 > a fast-follow (**⚠️ OPEN**); until it lands, only the `401`-and-metadata shape is real.
-
-**After the Organization-plane cutover.** Everything above is the pre-cutover state, and stays
-true while `ORG_PLANE_ISSUER` is unset. With it set (`apps/api/src/auth/org-plane.ts`):
-
-- `/mcp` accepts the plane's tokens whose `aud` is `<ORG_PLANE_AUDIENCE>/mcp` (string or array),
-  verified offline against `ORG_PLANE_JWKS_URL`. A token for the app's own audience is refused at
-  `/mcp`, and the reverse. `spa_` tokens keep working; the dev bearer does not.
-- The `401` names `<app>/.well-known/oauth-protected-resource/mcp`, and that document lists
-  `authorization_servers: [<ORG_PLANE_ISSUER>]`, so a spec-following MCP client completes
-  discovery and consent at the plane rather than dead-ending here.
-- A human token gets the read tools only (no claim or run verbs); an agent token is that agent,
-  with its own row's capabilities; a service token is refused. An org whose `ent` lacks
-  `superpipeline` gets `403 {"error":"product_not_enabled","org":"<org_>"}`.
 
 - **Session**: none — the transport is **stateless** (`sessionIdGenerator: undefined`), so there is
   no `Mcp-Session-Id` acting as a credential. **⚠️ OPEN**: `Origin`/DNS-rebinding validation is not
