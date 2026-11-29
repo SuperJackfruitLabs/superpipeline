@@ -315,7 +315,10 @@ these are confidence, not work.
   human decision" from "needs a credential" in the gate UX (both already in our state machine).
 - **Per-gate timeout policy (skip / end / reassign) + collect structured inputs in the gate**
   (Relay.app, Windmill N-of-M) — the human-layer mirror of heartbeat/reclaim; a gate can request a
-  *value*, not just a verdict. The design source for deferred **P3.1** (gate timeout/escalation/quorum).
+  *value*, not just a verdict. Gate timeout, escalation and quorum have since shipped
+  ([decision timeouts](./implementation/decision-timeouts.md),
+  [quorum gates](./implementation/quorum-gates.md)). A timeout never skips, ends or
+  reassigns a gate: it reminds, then escalates.
 - **Three-way idempotent gate completion** (Trigger.dev) — resolve a gate from the **UI, a webhook,
   or the SDK**, all idempotent, with a queryable "pending approvals" list.
 

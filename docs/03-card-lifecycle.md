@@ -101,8 +101,17 @@ SuperLibrary version and version-pinned link when known, or say when that run li
 - **Reject** → task becomes terminal `rejected`; the card parks in the Rejected column (the
   human owner decides whether to clone/rework it).
 
-Gates may also be **policy gates** (auto-approve under conditions) — **⚠️ OPEN** for v1; the
-human gate is the baseline.
+Gate policies *(as shipped)*. A stage's gate can carry more than the single human approval:
+
+- **More than one approver**: `quorum: { required, from }` needs 2 to 5 approvals, from the stage's
+  deciders or from the workspace's owners and admins. One reject or request for changes ends the
+  gate ([quorum gates](./implementation/quorum-gates.md)).
+- **Checks as approver**: a stage's `checks` (CI contexts or SuperWitness verdicts) run before
+  people are asked. With `gate: "checks"` nobody decides: the stage passes when every check
+  passes, and a failing check returns the card ([machine checks](./implementation/machine-checks.md)).
+- **Timeouts**: `timeout: { remindAfterMinutes, escalateAfterMinutes }` on a stage, or a board
+  default, reminds and then escalates an unanswered decision. Nothing resolves on a timeout
+  ([decision timeouts](./implementation/decision-timeouts.md)).
 
 There is a second, finer kind of approval — **action-level** approval (which shell commands /
 tools an agent may run). That lives on the *agent's* side (its harness's permission model) and
