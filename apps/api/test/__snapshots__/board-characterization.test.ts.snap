@@ -2759,6 +2759,7 @@ exports[`the Board Durable Object, pinned before the split > runs the same state
     },
     "sql": [
       "SELECT * FROM runs WHERE id = ?  <-  ["run#19"]",
+      "SELECT v FROM meta WHERE k = ?  <-  ["stages"]",
       "UPDATE runs SET status = 'ended', outcome = 'submitted', ended_at = ? WHERE id = ?  <-  ["t#91","run#19"]",
       "UPDATE elicitations SET status = 'cancelled', answered_at = ? WHERE status = 'pending' AND run_id = ?  <-  ["t#92","run#19"]",
       "UPDATE cards SET state = 'input-required', needs_human_json = ?, delegate_agent_id = NULL, current_run_id = NULL, updated_at = ? WHERE id = ?  <-  ["{\\"reason\\":\\"review\\"}","t#93","card#7"]",
@@ -4120,6 +4121,7 @@ exports[`the Board Durable Object, pinned before the split > runs the same state
     },
     "sql": [
       "SELECT * FROM runs WHERE id = ?  <-  ["run#33"]",
+      "SELECT v FROM meta WHERE k = ?  <-  ["stages"]",
       "UPDATE runs SET status = 'ended', outcome = 'submitted', ended_at = ? WHERE id = ?  <-  ["t#182","run#33"]",
       "UPDATE elicitations SET status = 'cancelled', answered_at = ? WHERE status = 'pending' AND run_id = ?  <-  ["t#183","run#33"]",
       "UPDATE cards SET state = 'input-required', needs_human_json = ?, delegate_agent_id = NULL, current_run_id = NULL, updated_at = ? WHERE id = ?  <-  ["{\\"reason\\":\\"review\\"}","t#184","card#3"]",
@@ -4566,6 +4568,7 @@ exports[`the Board Durable Object, pinned before the split > runs the same state
     },
     "sql": [
       "SELECT * FROM runs WHERE id = ?  <-  ["run#35"]",
+      "SELECT v FROM meta WHERE k = ?  <-  ["stages"]",
       "UPDATE runs SET status = 'ended', outcome = 'submitted', ended_at = ? WHERE id = ?  <-  ["t#206","run#35"]",
       "UPDATE elicitations SET status = 'cancelled', answered_at = ? WHERE status = 'pending' AND run_id = ?  <-  ["t#207","run#35"]",
       "UPDATE cards SET state = 'input-required', needs_human_json = ?, delegate_agent_id = NULL, current_run_id = NULL, updated_at = ? WHERE id = ?  <-  ["{\\"reason\\":\\"review\\"}","t#208","card#3"]",
