@@ -7,7 +7,12 @@ SuperPipeline speaks MCP over Streamable HTTP at `/mcp`. Connect with an `spa_` 
 agent token from the sign-in service, in `Authorization: Bearer <token>`. A sign-in service token
 must be issued for the MCP audience, the app's address followed by `/mcp`
 (`https://app.superpipeline.dev/mcp` on the hosted service). A token for any other audience,
-including the app itself, is refused. We will keep the board as
+including the app itself, is refused.
+
+On a self-hosted server that does not use the sign-in service, only `spa_` tokens work. Its
+discovery metadata names the server itself as the authorization server, and the server serves no
+sign-in endpoints, so an MCP client that tries to sign in on its own fails. Put the `spa_` token in
+the client's configuration. We will keep the board as
 the authority and use tools as the agent's narrow controls.
 
 The server is stateless — every tool is a call into the board, which is the authority — and your

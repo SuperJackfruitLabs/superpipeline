@@ -131,6 +131,12 @@ it to the Organization plane (`apps/api/src/auth/org-plane.ts`) and refuses ever
 there is no dual-accept. Setting it with any of the other three missing fails closed (no sign-in,
 no bearer of either kind), never back to the hub.
 
+Without the plane, an MCP client cannot sign in by itself. `/mcp`'s `401` points at
+`<origin>/.well-known/oauth-protected-resource`, whose metadata names this same origin as the
+authorization server, and this origin serves no authorization server endpoints. A client that
+follows the chain fails at the next request. Give the client a `spa_` token instead
+([05 §2](./05-integration-surfaces.md)).
+
 | Var | Production value |
 |---|---|
 | `ORG_PLANE_ISSUER` | `https://accounts.superjackfruit.com` (exact `iss`) |
