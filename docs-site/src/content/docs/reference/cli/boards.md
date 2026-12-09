@@ -214,10 +214,10 @@ supi set-stale brd_8f2c… --off
 
 ## `supi set-stage`
 
-Changes the named fields of one stage and nothing else. At least one flag is required. A person may set any field. An agent token with `compose` may set `--instructions` only — the other fields are routing, and the server refuses them by name.
+Changes the named fields of one stage and nothing else. At least one flag is required. A person may set any field; the gate and either checkpoint policy need a workspace owner or admin. A checkpoint policy cannot change while the stage has a working run or a working or waiting card. An agent token with `compose` may set `--instructions` only — the other fields are routing, and the server refuses them by name.
 
 ```sh
-supi set-stage <boardId> <stageKey> [--instructions <file|->] [--clear-instructions] [--name <name>] [--gate none|approval|checks] [--wip <n>|none] [--owner <capability>] [--completion <file|->] [--clear-completion] [--return-stage <stageKey>] [--clear-return-stage]
+supi set-stage <boardId> <stageKey> [--instructions <file|->] [--clear-instructions] [--name <name>] [--gate none|approval|checks] [--wip <n>|none] [--owner <capability>] [--completion <file|->] [--clear-completion] [--return-stage <stageKey>] [--clear-return-stage] [--checkpoint-policy <file|->] [--clear-checkpoint-policy] [--card-checkpoint-policy <file|->] [--clear-card-checkpoint-policy]
 ```
 
 | argument | meaning |
@@ -237,6 +237,10 @@ supi set-stage <boardId> <stageKey> [--instructions <file|->] [--clear-instructi
 | `--clear-completion` | boolean | off | remove the stage's completion requirement |
 | `--return-stage <stageKey>` | string | unchanged | make this a judging stage: a run that completes with outcome `changes-needed` sends the card back to this EARLIER stage with its findings (at most twice before it waits for a person), and a completion here must say `pass` or `changes-needed` |
 | `--clear-return-stage` | boolean | off | stop the stage judging: remove its return stage |
+| `--checkpoint-policy <file\|->` | file path, or `-` for stdin | unchanged | make this a remote bench stage: its SuperBench checkpoint policy (`superpipeline.checkpoint-policy.v1`: repositories, checkpoint repository, reporter, node, 1 to 32 executors, `allowUnchanged`) as JSON from a file or stdin. The board checks it against the contract. A workspace owner or admin only |
+| `--clear-checkpoint-policy` | boolean | off | remove the stage's checkpoint policy |
+| `--card-checkpoint-policy <file\|->` | file path, or `-` for stdin | unchanged | a bench stage whose cards choose their repositories: the allowlist policy (`superpipeline.checkpoint-policy.v2`) as JSON from a file or stdin. Never beside `--checkpoint-policy`. A workspace owner or admin only |
+| `--clear-card-checkpoint-policy` | boolean | off | remove the stage's card checkpoint policy |
 
 **Who may run it**
 
@@ -252,8 +256,10 @@ An agent may only send `--instructions`.
 **Exit status** `0` on success. `1` when:
 
 - `<boardId>` or `<stageKey>` is missing, or no flag is given (`Nothing to change.`)
-- an `--instructions` or `--completion` file cannot be read, or the completion file is not JSON
+- an `--instructions`, `--completion` or policy file cannot be read, or a JSON file is not JSON
+- both `--checkpoint-policy` and `--card-checkpoint-policy` are given
 - `--return-stage` names a stage that does not exist or is not earlier than this one (`INVALID_STAGES`)
+- a checkpoint policy off its contract (`INVALID_STAGES`), from someone not a workspace owner or admin (`WORKSPACE_ADMIN_REQUIRED`), or while work is active on the stage (`STAGE_NOT_EMPTY`)
 - there is no usable credential, or the server refuses it (401) or the act (403), or answers any other error
 
 **Example**
@@ -263,4 +269,6 @@ supi set-stage brd_8f2c… build --instructions runbooks/build.md
 supi set-stage brd_8f2c… review --gate approval --wip 3
 supi set-stage brd_8f2c… build --clear-completion
 supi set-stage brd_8f2c… integrate --return-stage fix
+supi set-stage brd_8f2c… build --checkpoint-policy bench-policy.json
+supi set-stage brd_8f2c… build --clear-checkpoint-policy
 ```

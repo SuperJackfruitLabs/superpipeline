@@ -29,7 +29,8 @@ Boards and pipelines:
   supi set-stage <boardId> <stageKey> [--instructions <file|->] [--clear-instructions]
         [--name <name>] [--gate none|approval|checks] [--wip <n>|none] [--owner <capability>]
         [--completion <file|->] [--clear-completion] [--return-stage <stageKey>]
-        [--clear-return-stage]
+        [--clear-return-stage] [--checkpoint-policy <file|->] [--clear-checkpoint-policy]
+        [--card-checkpoint-policy <file|->] [--clear-card-checkpoint-policy]
                                      change ONE stage, leaving the others alone
 
 Cards:
@@ -908,6 +909,8 @@ exports[`supi commands against a fake API, pinned > supi 042 set-stage brd_1 1`]
 
   [--gate none|approval|checks] [--wip <n>] [--owner <capability>] [--completion <file|->]
   [--clear-instructions] [--clear-completion] [--return-stage <stageKey>] [--clear-return-stage]
+  [--checkpoint-policy <file|->] [--clear-checkpoint-policy]
+  [--card-checkpoint-policy <file|->] [--clear-card-checkpoint-policy]
 ",
   "stdout": "",
 }
@@ -3617,6 +3620,98 @@ exports[`supi commands against a fake API, pinned > supi 190 card-label rm brd_1
 }
 `;
 
+exports[`supi commands against a fake API, pinned > supi 191 set-stage brd_1 build --checkpoint-policy <scratch>/policy.json 1`] = `
+{
+  "exit": 0,
+  "requests": [
+    {
+      "body": "{"checkpointPolicy":{"version":"superpipeline.checkpoint-policy.v1","kind":"superbench","allowUnchanged":false}}",
+      "headers": {
+        "Authorization": "Bearer e30.eyJzdWIiOiJwcm5faHVtYW4iLCJwcmluY2lwYWxLaW5kIjoiaHVtYW4iLCJleHAiOjE4OTM1NTcwNDV9.sig",
+        "Content-Type": "application/json",
+      },
+      "method": "PATCH",
+      "url": "https://work.example/v1/boards/brd_1/stages/build",
+    },
+  ],
+  "stderr": "",
+  "stdout": "{
+  "ok": true,
+  "method": "PATCH",
+  "path": "/v1/boards/brd_1/stages/build"
+}
+",
+}
+`;
+
+exports[`supi commands against a fake API, pinned > supi 192 set-stage brd_1 build --card-checkpoint-policy <scratch>/policy.json 1`] = `
+{
+  "exit": 0,
+  "requests": [
+    {
+      "body": "{"cardCheckpointPolicy":{"version":"superpipeline.checkpoint-policy.v1","kind":"superbench","allowUnchanged":false}}",
+      "headers": {
+        "Authorization": "Bearer e30.eyJzdWIiOiJwcm5faHVtYW4iLCJwcmluY2lwYWxLaW5kIjoiaHVtYW4iLCJleHAiOjE4OTM1NTcwNDV9.sig",
+        "Content-Type": "application/json",
+      },
+      "method": "PATCH",
+      "url": "https://work.example/v1/boards/brd_1/stages/build",
+    },
+  ],
+  "stderr": "",
+  "stdout": "{
+  "ok": true,
+  "method": "PATCH",
+  "path": "/v1/boards/brd_1/stages/build"
+}
+",
+}
+`;
+
+exports[`supi commands against a fake API, pinned > supi 193 set-stage brd_1 build --clear-checkpoint-policy --clear-card-checkpoint-policy 1`] = `
+{
+  "exit": 0,
+  "requests": [
+    {
+      "body": "{"checkpointPolicy":null,"cardCheckpointPolicy":null}",
+      "headers": {
+        "Authorization": "Bearer e30.eyJzdWIiOiJwcm5faHVtYW4iLCJwcmluY2lwYWxLaW5kIjoiaHVtYW4iLCJleHAiOjE4OTM1NTcwNDV9.sig",
+        "Content-Type": "application/json",
+      },
+      "method": "PATCH",
+      "url": "https://work.example/v1/boards/brd_1/stages/build",
+    },
+  ],
+  "stderr": "",
+  "stdout": "{
+  "ok": true,
+  "method": "PATCH",
+  "path": "/v1/boards/brd_1/stages/build"
+}
+",
+}
+`;
+
+exports[`supi commands against a fake API, pinned > supi 194 set-stage brd_1 build --checkpoint-policy <scratch>/policy.json --card-checkpoint-policy <scratch>/policy.json 1`] = `
+{
+  "exit": 1,
+  "requests": [],
+  "stderr": "A stage carries --checkpoint-policy or --card-checkpoint-policy, never both; pass one.
+",
+  "stdout": "",
+}
+`;
+
+exports[`supi commands against a fake API, pinned > supi 195 set-stage brd_1 build --checkpoint-policy <scratch>/not.json 1`] = `
+{
+  "exit": 1,
+  "requests": [],
+  "stderr": "<scratch>/not.json is not JSON.
+",
+  "stdout": "",
+}
+`;
+
 exports[`supi help, pinned > supi (no arguments) 1`] = `
 {
   "exit": 0,
@@ -3645,7 +3740,8 @@ Boards and pipelines:
   supi set-stage <boardId> <stageKey> [--instructions <file|->] [--clear-instructions]
         [--name <name>] [--gate none|approval|checks] [--wip <n>|none] [--owner <capability>]
         [--completion <file|->] [--clear-completion] [--return-stage <stageKey>]
-        [--clear-return-stage]
+        [--clear-return-stage] [--checkpoint-policy <file|->] [--clear-checkpoint-policy]
+        [--card-checkpoint-policy <file|->] [--clear-card-checkpoint-policy]
                                      change ONE stage, leaving the others alone
 
 Cards:
@@ -3784,7 +3880,8 @@ Boards and pipelines:
   supi set-stage <boardId> <stageKey> [--instructions <file|->] [--clear-instructions]
         [--name <name>] [--gate none|approval|checks] [--wip <n>|none] [--owner <capability>]
         [--completion <file|->] [--clear-completion] [--return-stage <stageKey>]
-        [--clear-return-stage]
+        [--clear-return-stage] [--checkpoint-policy <file|->] [--clear-checkpoint-policy]
+        [--card-checkpoint-policy <file|->] [--clear-card-checkpoint-policy]
                                      change ONE stage, leaving the others alone
 
 Cards:
@@ -3923,7 +4020,8 @@ Boards and pipelines:
   supi set-stage <boardId> <stageKey> [--instructions <file|->] [--clear-instructions]
         [--name <name>] [--gate none|approval|checks] [--wip <n>|none] [--owner <capability>]
         [--completion <file|->] [--clear-completion] [--return-stage <stageKey>]
-        [--clear-return-stage]
+        [--clear-return-stage] [--checkpoint-policy <file|->] [--clear-checkpoint-policy]
+        [--card-checkpoint-policy <file|->] [--clear-card-checkpoint-policy]
                                      change ONE stage, leaving the others alone
 
 Cards:
@@ -4850,7 +4948,8 @@ Boards and pipelines:
   supi set-stage <boardId> <stageKey> [--instructions <file|->] [--clear-instructions]
         [--name <name>] [--gate none|approval|checks] [--wip <n>|none] [--owner <capability>]
         [--completion <file|->] [--clear-completion] [--return-stage <stageKey>]
-        [--clear-return-stage]
+        [--clear-return-stage] [--checkpoint-policy <file|->] [--clear-checkpoint-policy]
+        [--card-checkpoint-policy <file|->] [--clear-card-checkpoint-policy]
                                      change ONE stage, leaving the others alone
 
 Cards:
@@ -4989,7 +5088,8 @@ Boards and pipelines:
   supi set-stage <boardId> <stageKey> [--instructions <file|->] [--clear-instructions]
         [--name <name>] [--gate none|approval|checks] [--wip <n>|none] [--owner <capability>]
         [--completion <file|->] [--clear-completion] [--return-stage <stageKey>]
-        [--clear-return-stage]
+        [--clear-return-stage] [--checkpoint-policy <file|->] [--clear-checkpoint-policy]
+        [--card-checkpoint-policy <file|->] [--clear-card-checkpoint-policy]
                                      change ONE stage, leaving the others alone
 
 Cards:
@@ -6834,11 +6934,14 @@ exports[`supi help, pinned > supi help set-stage 1`] = `
   "stdout": "supi set-stage <boardId> <stageKey> [--instructions <file|->] [--clear-instructions]
     [--name <name>] [--gate none|approval|checks] [--wip <n>|none] [--owner <capability>]
     [--completion <file|->] [--clear-completion] [--return-stage <stageKey>]
-    [--clear-return-stage]
+    [--clear-return-stage] [--checkpoint-policy <file|->] [--clear-checkpoint-policy]
+    [--card-checkpoint-policy <file|->] [--clear-card-checkpoint-policy]
 
 Changes the named fields of one stage and nothing else. At least one flag is required. A person
-may set any field. An agent token with compose may set --instructions only — the other fields
-are routing, and the server refuses them by name.
+may set any field; the gate and either checkpoint policy need a workspace owner or admin. A
+checkpoint policy cannot change while the stage has a working run or a working or waiting card.
+An agent token with compose may set --instructions only — the other fields are routing, and the
+server refuses them by name.
 
 Arguments:
   <boardId>             the board, as brd_… (see supi boards)
@@ -6867,6 +6970,20 @@ Flags:
                               completion here must say pass or changes-needed. Default:
                               unchanged.
   --clear-return-stage        stop the stage judging: remove its return stage. Default: off.
+  --checkpoint-policy <file|->
+                              make this a remote bench stage: its SuperBench checkpoint policy
+                              (superpipeline.checkpoint-policy.v1: repositories, checkpoint
+                              repository, reporter, node, 1 to 32 executors, allowUnchanged) as
+                              JSON from a file or stdin. The board checks it against the
+                              contract. A workspace owner or admin only. Default: unchanged.
+  --clear-checkpoint-policy   remove the stage's checkpoint policy. Default: off.
+  --card-checkpoint-policy <file|->
+                              a bench stage whose cards choose their repositories: the allowlist
+                              policy (superpipeline.checkpoint-policy.v2) as JSON from a file or
+                              stdin. Never beside --checkpoint-policy. A workspace owner or
+                              admin only. Default: unchanged.
+  --clear-card-checkpoint-policy
+                              remove the stage's card checkpoint policy. Default: off.
 
 Who may run it:
   a person: member or above in the workspace
@@ -6881,6 +6998,8 @@ Examples:
   supi set-stage brd_8f2c… review --gate approval --wip 3
   supi set-stage brd_8f2c… build --clear-completion
   supi set-stage brd_8f2c… integrate --return-stage fix
+  supi set-stage brd_8f2c… build --checkpoint-policy bench-policy.json
+  supi set-stage brd_8f2c… build --clear-checkpoint-policy
 ",
 }
 `;
@@ -7960,11 +8079,14 @@ exports[`supi help, pinned > supi set-stage --help 1`] = `
   "stdout": "supi set-stage <boardId> <stageKey> [--instructions <file|->] [--clear-instructions]
     [--name <name>] [--gate none|approval|checks] [--wip <n>|none] [--owner <capability>]
     [--completion <file|->] [--clear-completion] [--return-stage <stageKey>]
-    [--clear-return-stage]
+    [--clear-return-stage] [--checkpoint-policy <file|->] [--clear-checkpoint-policy]
+    [--card-checkpoint-policy <file|->] [--clear-card-checkpoint-policy]
 
 Changes the named fields of one stage and nothing else. At least one flag is required. A person
-may set any field. An agent token with compose may set --instructions only — the other fields
-are routing, and the server refuses them by name.
+may set any field; the gate and either checkpoint policy need a workspace owner or admin. A
+checkpoint policy cannot change while the stage has a working run or a working or waiting card.
+An agent token with compose may set --instructions only — the other fields are routing, and the
+server refuses them by name.
 
 Arguments:
   <boardId>             the board, as brd_… (see supi boards)
@@ -7993,6 +8115,20 @@ Flags:
                               completion here must say pass or changes-needed. Default:
                               unchanged.
   --clear-return-stage        stop the stage judging: remove its return stage. Default: off.
+  --checkpoint-policy <file|->
+                              make this a remote bench stage: its SuperBench checkpoint policy
+                              (superpipeline.checkpoint-policy.v1: repositories, checkpoint
+                              repository, reporter, node, 1 to 32 executors, allowUnchanged) as
+                              JSON from a file or stdin. The board checks it against the
+                              contract. A workspace owner or admin only. Default: unchanged.
+  --clear-checkpoint-policy   remove the stage's checkpoint policy. Default: off.
+  --card-checkpoint-policy <file|->
+                              a bench stage whose cards choose their repositories: the allowlist
+                              policy (superpipeline.checkpoint-policy.v2) as JSON from a file or
+                              stdin. Never beside --checkpoint-policy. A workspace owner or
+                              admin only. Default: unchanged.
+  --clear-card-checkpoint-policy
+                              remove the stage's card checkpoint policy. Default: off.
 
 Who may run it:
   a person: member or above in the workspace
@@ -8007,6 +8143,8 @@ Examples:
   supi set-stage brd_8f2c… review --gate approval --wip 3
   supi set-stage brd_8f2c… build --clear-completion
   supi set-stage brd_8f2c… integrate --return-stage fix
+  supi set-stage brd_8f2c… build --checkpoint-policy bench-policy.json
+  supi set-stage brd_8f2c… build --clear-checkpoint-policy
 ",
 }
 `;

@@ -46,6 +46,7 @@ beforeAll(() => {
   write("not.json", "not json");
   write("rule.md", "  Write tests first.\n\nThen code.  \n");
   write("completion.json", JSON.stringify({ handoff: ["url"] }));
+  write("policy.json", JSON.stringify({ version: "superpipeline.checkpoint-policy.v1", kind: "superbench", allowUnchanged: false }));
   write("spec.json", JSON.stringify({ goal: "ship" }));
   write("merge.json", JSON.stringify({ notes: "new", goal: null }));
   write("array.json", "[1]");
@@ -443,6 +444,12 @@ const RUNS: Scenario[] = [
   { argv: ["create-card", "brd_1", "Ship", "--project", "prj_1", "--milestone", "mil_1"] },
   { argv: ["card-label", "add", "brd_1", "crd_1", "lbl_2"] },
   { argv: ["card-label", "rm", "brd_1", "crd_1", "lbl_1"] },
+  // A stage's checkpoint policy, last for the same reason.
+  { argv: ["set-stage", "brd_1", "build", "--checkpoint-policy", F("policy.json")] },
+  { argv: ["set-stage", "brd_1", "build", "--card-checkpoint-policy", F("policy.json")] },
+  { argv: ["set-stage", "brd_1", "build", "--clear-checkpoint-policy", "--clear-card-checkpoint-policy"] },
+  { argv: ["set-stage", "brd_1", "build", "--checkpoint-policy", F("policy.json"), "--card-checkpoint-policy", F("policy.json")] },
+  { argv: ["set-stage", "brd_1", "build", "--checkpoint-policy", F("not.json")] },
 ];
 
 describe("supi help, pinned", () => {

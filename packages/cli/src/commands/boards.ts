@@ -193,25 +193,57 @@ export const BOARDS_COMMANDS: CommandSpec[] = [
           "`pass` or `changes-needed`",
       },
       { name: "--clear-return-stage", type: "boolean", default: "off", description: "stop the stage judging: remove its return stage" },
+      {
+        name: "--checkpoint-policy",
+        value: "<file|->",
+        type: "path",
+        default: "unchanged",
+        description:
+          "make this a remote bench stage: its SuperBench checkpoint policy (`superpipeline.checkpoint-policy.v1`: " +
+          "repositories, checkpoint repository, reporter, node, 1 to 32 executors, `allowUnchanged`) as JSON from a file or stdin. " +
+          "The board checks it against the contract. A workspace owner or admin only",
+      },
+      { name: "--clear-checkpoint-policy", type: "boolean", default: "off", description: "remove the stage's checkpoint policy" },
+      {
+        name: "--card-checkpoint-policy",
+        value: "<file|->",
+        type: "path",
+        default: "unchanged",
+        description:
+          "a bench stage whose cards choose their repositories: the allowlist policy (`superpipeline.checkpoint-policy.v2`) " +
+          "as JSON from a file or stdin. Never beside `--checkpoint-policy`. A workspace owner or admin only",
+      },
+      {
+        name: "--clear-card-checkpoint-policy",
+        type: "boolean",
+        default: "off",
+        description: "remove the stage's card checkpoint policy",
+      },
     ],
     summary: "change ONE stage, leaving the others alone",
     description:
       "Changes the named fields of one stage and nothing else. At least one flag is required. A person may set any " +
-      "field. An agent token with `compose` may set `--instructions` only — the other fields are routing, and the " +
-      "server refuses them by name.",
+      "field; the gate and either checkpoint policy need a workspace owner or admin. A checkpoint policy cannot change " +
+      "while the stage has a working run or a working or waiting card. An agent token with `compose` may set " +
+      "`--instructions` only — the other fields are routing, and the server refuses them by name.",
     routes: [{ method: "PATCH", path: "/v1/boards/:boardId/stages/:stageKey" }],
     access: { role: "member", agent: "compose", note: "An agent may only send `--instructions`." },
     output: "JSON: the updated stage",
     fails: [
       "`<boardId>` or `<stageKey>` is missing, or no flag is given (`Nothing to change.`)",
-      "an `--instructions` or `--completion` file cannot be read, or the completion file is not JSON",
+      "an `--instructions`, `--completion` or policy file cannot be read, or a JSON file is not JSON",
+      "both `--checkpoint-policy` and `--card-checkpoint-policy` are given",
       "`--return-stage` names a stage that does not exist or is not earlier than this one (`INVALID_STAGES`)",
+      "a checkpoint policy off its contract (`INVALID_STAGES`), from someone not a workspace owner or admin " +
+        "(`WORKSPACE_ADMIN_REQUIRED`), or while work is active on the stage (`STAGE_NOT_EMPTY`)",
     ],
     examples: [
       "supi set-stage brd_8f2c… build --instructions runbooks/build.md",
       "supi set-stage brd_8f2c… review --gate approval --wip 3",
       "supi set-stage brd_8f2c… build --clear-completion",
       "supi set-stage brd_8f2c… integrate --return-stage fix",
+      "supi set-stage brd_8f2c… build --checkpoint-policy bench-policy.json",
+      "supi set-stage brd_8f2c… build --clear-checkpoint-policy",
     ],
   },
 ];
@@ -326,7 +358,9 @@ export async function runSetStage({ rest, pos }: Args): Promise<void> {
     fail(
       "usage: supi set-stage <boardId> <stageKey> [--instructions <file|->] [--name <name>]",
       "  [--gate none|approval|checks] [--wip <n>] [--owner <capability>] [--completion <file|->]\n" +
-        "  [--clear-instructions] [--clear-completion] [--return-stage <stageKey>] [--clear-return-stage]",
+        "  [--clear-instructions] [--clear-completion] [--return-stage <stageKey>] [--clear-return-stage]\n" +
+        "  [--checkpoint-policy <file|->] [--clear-checkpoint-policy]\n" +
+        "  [--card-checkpoint-policy <file|->] [--clear-card-checkpoint-policy]",
     );
   }
   const patch: Record<string, unknown> = {};
@@ -340,15 +374,19 @@ export async function runSetStage({ rest, pos }: Args): Promise<void> {
    * would invent a second grammar for something the API already has one for.
    */
   const completionArg = flag(rest, "--completion");
-  if (completionArg) {
-    const raw = readText(completionArg);
-    try {
-      patch.completion = JSON.parse(raw);
-    } catch {
-      fail(`${completionArg === "-" ? "stdin" : completionArg} is not JSON.`);
-    }
-  }
+  if (completionArg) patch.completion = jsonFrom(completionArg);
   if (rest.includes("--clear-completion")) patch.completion = null;
+  // Where the stage's work runs: a SuperBench policy, checked against its contract by the board,
+  // which also refuses it from anyone but a workspace owner or admin and while work is active here.
+  const policyArg = flag(rest, "--checkpoint-policy");
+  if (policyArg) patch.checkpointPolicy = jsonFrom(policyArg);
+  if (rest.includes("--clear-checkpoint-policy")) patch.checkpointPolicy = null;
+  const cardPolicyArg = flag(rest, "--card-checkpoint-policy");
+  if (cardPolicyArg) patch.cardCheckpointPolicy = jsonFrom(cardPolicyArg);
+  if (rest.includes("--clear-card-checkpoint-policy")) patch.cardCheckpointPolicy = null;
+  if (policyArg && cardPolicyArg) {
+    fail("A stage carries --checkpoint-policy or --card-checkpoint-policy, never both; pass one.");
+  }
   // Where a judge's `changes-needed` sends the card. Its own clearing flag for the reason
   // `--clear-instructions` has one: a flag that removes something should have to be typed.
   const returnArg = flag(rest, "--return-stage");
@@ -370,6 +408,16 @@ export async function runSetStage({ rest, pos }: Args): Promise<void> {
     fail("Nothing to change.", "  supi set-stage <boardId> <stageKey> --instructions <file|->");
   }
   out(await api(`/v1/boards/${pos[0]}/stages/${pos[1]}`, { method: "PATCH", body: JSON.stringify(patch) }));
+}
+
+/** A flag's JSON value, read from a file or stdin for `-`. */
+function jsonFrom(path: string): unknown {
+  const raw = readText(path);
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return fail(`${path === "-" ? "stdin" : path} is not JSON.`);
+  }
 }
 
 export async function runTemplates(): Promise<void> {
