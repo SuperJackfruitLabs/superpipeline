@@ -5,7 +5,7 @@
 import type { Env } from '../env';
 import type { UserPrincipal, AgentPrincipal, ServicePrincipal, McpAuth } from './principal';
 import { findAgentByExternal, findTenantByExternal } from '../db/catalog';
-import { entitles, orgPlaneMode, verifyOrgPlaneToken, ORG_PLANE_SOURCE, type OrgPlaneClaims, type OrgPlaneConfig } from './org-plane';
+import { entitles, orgPlaneMode, verifyOrgPlaneVerdict, ORG_PLANE_SOURCE, type OrgPlaneClaims, type OrgPlaneConfig, type OrgPlaneVerdict } from './org-plane';
 import { ensureOrgTenant, provisionOrgHuman } from './org-tenancy';
 import { effectiveCapabilities } from '../db/implications';
 import { logWarn } from '../log';
@@ -17,17 +17,23 @@ export function bearerOf(request: Request): string | null {
 }
 
 /** One verify per (request, audience): the entitlement gate and the resolver share it. */
-const memo = new WeakMap<Request, Map<string, Promise<OrgPlaneClaims | null>>>();
+const memo = new WeakMap<Request, Map<string, Promise<OrgPlaneVerdict | null>>>();
 
-export function planeClaimsFor(request: Request, cfg: OrgPlaneConfig, audience: string): Promise<OrgPlaneClaims | null> {
+/** The verdict on this request's bearer for `audience`, or null when it carries no plane token at all. */
+export function planeVerdictFor(request: Request, cfg: OrgPlaneConfig, audience: string): Promise<OrgPlaneVerdict | null> {
   const token = bearerOf(request);
   // `spa_` is superpipeline's own credential and never a JWT; a value without two dots is not one either.
   if (!token || token.startsWith('spa_') || token.split('.').length !== 3) return Promise.resolve(null);
   let byAud = memo.get(request);
   if (!byAud) memo.set(request, (byAud = new Map()));
   let p = byAud.get(audience);
-  if (!p) byAud.set(audience, (p = verifyOrgPlaneToken(token, cfg, audience)));
+  if (!p) byAud.set(audience, (p = verifyOrgPlaneVerdict(token, cfg, audience)));
   return p;
+}
+
+export async function planeClaimsFor(request: Request, cfg: OrgPlaneConfig, audience: string): Promise<OrgPlaneClaims | null> {
+  const verdict = await planeVerdictFor(request, cfg, audience);
+  return verdict?.ok ? verdict.claims : null;
 }
 
 /**
@@ -43,14 +49,34 @@ export function productNotEnabled(org: string): Response {
   return Response.json({ error: 'product_not_enabled', org }, { status: 403 });
 }
 
-/** The contract §2 refusal, before any route runs. Null when it does not apply. */
+/**
+ * The plane's signing keys could not be fetched, so the token was not checked: a 503 the client
+ * retries, never the 401 that tells it the token is bad. Nothing has run when this is answered,
+ * so a retry of any method is safe.
+ */
+export function tokenCheckUnavailable(retryAfterS = 5): Response {
+  return Response.json(
+    { error: 'token_check_unavailable', message: 'the organization plane\'s signing keys could not be fetched; retry shortly' },
+    { status: 503, headers: { 'Retry-After': String(retryAfterS) } },
+  );
+}
+
+/**
+ * The refusals made before any route runs. Null when neither applies:
+ *   - contract §2: a verified token whose `ent` lacks superpipeline is a 403 naming the org;
+ *   - a token that could not be checked because the key set is unreachable is a 503 with
+ *     Retry-After, so that every route below answers it the same way instead of each turning a
+ *     null principal into a 401.
+ */
 export async function entitlementRefusal(request: Request, env: Env): Promise<Response | null> {
   const mode = orgPlaneMode(env);
   if (mode.kind !== 'on') return null;
   const path = new URL(request.url).pathname;
   const audience = path === '/mcp' ? mode.cfg.mcpAudience : mode.cfg.audience;
-  const claims = await planeClaimsFor(request, mode.cfg, audience);
-  return claims && !entitles(claims) ? productNotEnabled(claims.org) : null;
+  const verdict = await planeVerdictFor(request, mode.cfg, audience);
+  if (!verdict) return null;
+  if (!verdict.ok) return verdict.reason === 'jwks_unavailable' ? tokenCheckUnavailable(verdict.retryAfterS) : null;
+  return entitles(verdict.claims) ? null : productNotEnabled(verdict.claims.org);
 }
 
 export async function resolvePlaneUser(request: Request, env: Env, cfg: OrgPlaneConfig): Promise<UserPrincipal | null> {
