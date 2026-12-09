@@ -373,7 +373,10 @@ export function registerSuperpipelineTools(server: McpServer, deps: ToolDeps): v
         '`needs-person`: you cannot go on without a person (approve a sign-in, make a decision, grant access) — give ' +
         '`question` (what they must do) and `url` if there is a link; the card waits on them in Needs you and the ' +
         "board's chat room, and when they answer the card comes back to this stage with their answer and your " +
-        'handoff as the work so far. Never end your turn with "do X, then reply" in a handoff — use needs-person.',
+        'handoff as the work so far. Never end your turn with "do X, then reply" in a handoff — use needs-person. ' +
+        'On a stage settled by a checkpoint (a remote bench), this records your handoff (named text fields) and ' +
+        '`pass` or `changes-needed` against the run without ending it, checked at once against the stage\'s rule; ' +
+        'end your turn after it, and the coordinator settles the stage with what you recorded.',
       inputSchema: {
         boardId: z.string(),
         runId: z.string(),

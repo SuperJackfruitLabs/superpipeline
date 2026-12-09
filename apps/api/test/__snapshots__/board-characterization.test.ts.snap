@@ -21,6 +21,7 @@ exports[`the Board Durable Object, pinned before the split > runs the same state
       "ALTER TABLE cards ADD COLUMN queued_by TEXT",
       "ALTER TABLE cards ADD COLUMN queued_by_agent_id TEXT",
       "ALTER TABLE runs ADD COLUMN handoff_json TEXT",
+      "ALTER TABLE runs ADD COLUMN handoff_draft_json TEXT",
       "ALTER TABLE runs ADD COLUMN failure_reason TEXT",
       "ALTER TABLE runs ADD COLUMN queued_by TEXT",
       "ALTER TABLE runs ADD COLUMN updated_at TEXT",
@@ -135,7 +136,7 @@ exports[`the Board Durable Object, pinned before the split > runs the same state
       },
       {
         "name": "runs",
-        "sql": "CREATE TABLE runs ( id TEXT PRIMARY KEY, card_id TEXT NOT NULL, stage_key TEXT NOT NULL, agent_id TEXT NOT NULL, lease_epoch INTEGER NOT NULL, status TEXT NOT NULL, outcome TEXT, last_heartbeat_ms INTEGER NOT NULL, started_at TEXT NOT NULL, ended_at TEXT , profile_key TEXT, completion TEXT, handoff_json TEXT, failure_reason TEXT, queued_by TEXT, updated_at TEXT)",
+        "sql": "CREATE TABLE runs ( id TEXT PRIMARY KEY, card_id TEXT NOT NULL, stage_key TEXT NOT NULL, agent_id TEXT NOT NULL, lease_epoch INTEGER NOT NULL, status TEXT NOT NULL, outcome TEXT, last_heartbeat_ms INTEGER NOT NULL, started_at TEXT NOT NULL, ended_at TEXT , profile_key TEXT, completion TEXT, handoff_json TEXT, handoff_draft_json TEXT, failure_reason TEXT, queued_by TEXT, updated_at TEXT)",
         "tbl_name": "runs",
         "type": "table",
       },

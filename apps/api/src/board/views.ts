@@ -73,6 +73,16 @@ export interface ActivityView {
  * upstream handoff and the card's references — enough to do the work, and nothing about the rest of
  * the (tenant-shared) board.
  */
+/** A checkpoint run's recorded handoff and outcome (checkpoint-handoff-draft.ts). */
+export interface HandoffDraft {
+  /** The lease the draft was recorded under. A draft from another lease is not this run's. */
+  leaseEpoch: number;
+  handoff: Record<string, string>;
+  outcome: 'pass' | 'changes-needed';
+  findings?: string;
+  recordedAt: string;
+}
+
 export interface RunContext {
   run: {
     runId: string;
@@ -86,6 +96,11 @@ export interface RunContext {
     /** Original run evidence, independent of later card handoffs. */
     handoff: JsonValue | null;
     completion: JsonValue | null;
+    /**
+     * On a checkpoint stage: the handoff and outcome the agent recorded with `complete` under this
+     * lease, for the coordinator to carry into its settlement. Absent when none was recorded.
+     */
+    handoffDraft?: HandoffDraft;
   };
   card: CardView;
   /** The card's *current* stage — null if the board's stage list no longer contains it. */

@@ -31,7 +31,7 @@ async function send(path: string, auth: string, method = 'POST', body = '{}') {
 async function fixture(check: (f: {
   path: string; readPath: string; raw: string; runId: string;
   inspect: <T>(fn: (b: BoardDO, c: BoardContext, state: DurableObjectState) => T | Promise<T>) => Promise<T>;
-}) => Promise<void>, completion?: StageDef['completion']) {
+}) => Promise<void>, completion?: StageDef['completion'], judging = false) {
   return withReporting(() => withOrgPlane(async () => {
     const tenantId = await ensureOrgTenant(env.DB, ORG);
     await env.DB.prepare('UPDATE tenants SET forge_host=? WHERE id=?').bind('forge.example.test', tenantId).run();
@@ -50,11 +50,17 @@ async function fixture(check: (f: {
         ...corpus.producerBaseline.policy, reporterPrincipalId: SERVICE,
       })));
       await initPrivateCheckpointBoard(board, { id, tenantId, name: 'Settlement', stages: [
-        { key: 'test', name: 'Test', order: 0, ownerKind: 'capability', owner: 'code', checkpointPolicy: policy, ...(completion ? { completion } : {}) },
-        { key: 'review', name: 'Review', order: 1, ownerKind: 'human' },
+        ...(judging ? [{ key: 'build', name: 'Build', order: 0, ownerKind: 'human' as const }] : []),
+        { key: 'test', name: 'Test', order: judging ? 1 : 0, ownerKind: 'capability', owner: 'code', checkpointPolicy: policy,
+          ...(completion ? { completion } : {}), ...(judging ? { returnStage: 'build' } : {}) },
+        { key: 'review', name: 'Review', order: judging ? 2 : 1, ownerKind: 'human' },
       ] });
       const card = await board.createCard({ title: 'Work', ownerUserId: 'usr_example' });
       if (!card.ok) throw new Error(card.message);
+      if (judging) {
+        const moved = await board.moveCard(card.value.id, 'test', 'usr_example');
+        if (!moved.ok) throw new Error(moved.message);
+      }
       const claim = await board.claim({ agentId: 'agt_example', capabilities: ['code'], checkpointProtocol: 'superpipeline.checkpoint-claim.v1' });
       if (!claim.claimed) throw new Error('expected claim');
       const body = structuredClone(corpus.producerBaseline.settlementRequest);
@@ -235,3 +241,57 @@ it('a refusal that is not the stage\'s rule leaves no note', () => fixture(async
     expect(state.storage.sql.exec("SELECT * FROM activities WHERE type = 'error'").toArray()).toEqual([]);
   });
 }, { handoff: ['summary'] }));
+
+/** `complete` on the fixture's run, as its agent. */
+const completeAsAgent = (f: { runId: string; inspect: <T>(fn: (b: BoardDO, c: BoardContext, state: DurableObjectState) => T | Promise<T>) => Promise<T> },
+  input: { handoff?: Record<string, string>; outcome?: 'pass' | 'changes-needed'; findings?: string }) =>
+  f.inspect(async (board, context) => {
+    const run = context.getRunRow(f.runId);
+    return board.complete({ runId: f.runId, leaseEpoch: Number(run?.lease_epoch), agentId: 'agt_example', ...input });
+  });
+const contextOf = (f: { runId: string; inspect: <T>(fn: (b: BoardDO, c: BoardContext, state: DurableObjectState) => T | Promise<T>) => Promise<T> }) =>
+  f.inspect((board) => board.getRunContext({ runId: f.runId, agentId: 'agt_example' }));
+
+it('on a checkpoint stage, complete records the handoff and outcome against the run and settles nothing', () => fixture(async (f) => {
+  // Checked at once against the rule the settlement will be checked against: the agent fixes it in the same turn.
+  expect(await completeAsAgent(f, { handoff: { summary: 'Done' } })).toMatchObject({
+    ok: false, code: 'COMPLETION_REQUIRED', message: 'the handoff is missing prUrl',
+  });
+  // A field a settlement cannot carry is refused too, rather than failing the settlement later.
+  expect(await completeAsAgent(f, { handoff: { summary: 'Done', prUrl: 'https://forge.example/pr/1', 'bad key': 'x' } }))
+    .toMatchObject({ ok: false, code: 'INVALID_CHECKPOINT' });
+  const recorded = await completeAsAgent(f, { handoff: { summary: 'Done', prUrl: 'https://forge.example/pr/1' } });
+  expect(recorded).toMatchObject({ ok: true, value: { currentStageKey: 'test', state: 'working',
+    handoffDraft: { handoff: { summary: 'Done', prUrl: 'https://forge.example/pr/1' }, outcome: 'pass' } } });
+  // The run is still the coordinator's to settle: nothing ended, nothing moved.
+  await f.inspect((_board, context) => expect(context.getRunRow(f.runId)).toMatchObject({ status: 'working', outcome: null }));
+  // The coordinator reads it from the run; the last one recorded wins.
+  await completeAsAgent(f, { handoff: { summary: 'Done again', prUrl: 'https://forge.example/pr/2' } });
+  const read = await contextOf(f);
+  if (!read.ok) throw new Error(read.message);
+  expect(read.value.run.handoffDraft).toMatchObject({ handoff: { summary: 'Done again', prUrl: 'https://forge.example/pr/2' }, outcome: 'pass' });
+}, { handoff: ['summary', 'prUrl'] }));
+
+it('a run with no recorded handoff reads as it always did', () => fixture(async (f) => {
+  const read = await contextOf(f);
+  if (!read.ok) throw new Error(read.message);
+  expect(read.value.run).not.toHaveProperty('handoffDraft');
+}));
+
+it('a judging checkpoint stage records changes-needed, and its settlement sends the card to the return stage', () => fixture(async (f) => {
+  // Silence is not a pass on a stage that judges the work.
+  expect(await completeAsAgent(f, { handoff: { verdict: 'unsafe' } })).toMatchObject({ ok: false, code: 'INVALID_OUTCOME' });
+  expect(await completeAsAgent(f, { handoff: { verdict: 'unsafe' }, outcome: 'changes-needed' }))
+    .toMatchObject({ ok: false, code: 'INVALID_OUTCOME' });
+  const recorded = await completeAsAgent(f, { handoff: { verdict: 'unsafe' }, outcome: 'changes-needed', findings: 'The retry loop never ends.' });
+  expect(recorded).toMatchObject({ ok: true, value: { handoffDraft: { outcome: 'changes-needed', findings: 'The retry loop never ends.' } } });
+  // The coordinator carries it into the settlement it builds.
+  const body: typeof corpus.producerBaseline.settlementRequest & { findings?: string } = JSON.parse(f.raw);
+  const settled = await send(f.path, await token(), 'POST', JSON.stringify({ ...body, handoff: { verdict: 'unsafe' },
+    outcome: 'changes-needed', findings: 'The retry loop never ends.' }));
+  expect(settled.status).toBe(200);
+  await f.inspect((_board, context, state) => {
+    expect(context.getRunRow(f.runId)).toMatchObject({ status: 'ended' });
+    expect(state.storage.sql.exec('SELECT current_stage_key FROM cards').one()).toMatchObject({ current_stage_key: 'build' });
+  });
+}, { handoff: ['verdict'] }, true));
