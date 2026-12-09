@@ -23,6 +23,9 @@ async function operation(board: BoardContext, perform: () => ProposedCheckpointR
   catch (error) {
     const message = error instanceof Error ? error.message : '';
     const code: BoardErrorCode = codes.find((candidate) => candidate === message) ?? 'CHECKPOINT_SETTLEMENT_FAILED';
+    // A refusal by the stage's own rule says why in the rule's words, so the reporter can fail the run
+    // with them (the same body is refused the same way on every retry). Every other answer is its code.
+    if (error instanceof CheckpointRuleRefusal && code === error.code) return { ok: false, code, message: error.facts.reason };
     return { ok: false, code, message: code };
   }
 }

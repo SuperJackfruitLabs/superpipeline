@@ -1,8 +1,9 @@
 import type { JsonValue } from '../json';
 import { isModelPriced } from '../metering/pricing';
 import type { BoardContext } from './context';
-import type { Result, RunAuth } from './model';
+import type { Result, Row, RunAuth } from './model';
 import { record } from './rules';
+import { readHandoffDraft, type HandoffDraft } from './checkpoint-handoff-draft';
 import type { ActivityView, AttemptView, EvidenceReferenceInput, GateView, ReferenceView, RunContext, RunEvidence, RunEvidenceGate, RunEvidenceV1 } from './views';
 
 /**
@@ -37,6 +38,12 @@ function executionExportHint(metadata: JsonValue | null): { schema_version: 'age
     || typeof hint.export_id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(hint.export_id)
     || typeof hint.manifest_sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(hint.manifest_sha256)) return null;
   return { schema_version: 'agentpod-execution-export/v1', export_id: hint.export_id, manifest_sha256: hint.manifest_sha256, verification: 'unverified' };
+}
+
+/** A checkpoint run's recorded handoff, only when one was recorded under its current lease. */
+function draftOf(row: Row): { handoffDraft?: HandoffDraft } {
+  const draft = readHandoffDraft(row);
+  return draft ? { handoffDraft: draft } : {};
 }
 
 const EVIDENCE_DECISION: Record<string, RunEvidenceGate['decision']> = {
@@ -78,6 +85,7 @@ export async function getRunContext(deps: RunHistoryDeps, input: { runId: string
         endedAt: (row.ended_at as string | null) ?? null,
         handoff: deps.parseHandoff((row.handoff_json as string | null) ?? null),
         completion: row.completion ? JSON.parse(row.completion as string) as JsonValue : null,
+        ...draftOf(row),
       },
       card,
       stage: deps.stages().find((s) => s.key === card.currentStageKey) ?? null,

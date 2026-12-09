@@ -78,6 +78,15 @@ beside `checkpointProtocol: "superpipeline.checkpoint-claim.v1"`. Its `checkpoin
 `selection` (how the stage's list was narrowed for the card), and its `policy` is the narrowed one.
 An ordinary agent never sees such a stage.
 
+On a bench stage the agent working the bench does not settle the stage itself: the coordinator does,
+from the bench, once the agent's turn ends. `complete` there (`superpipeline_complete`) records the
+agent's handoff (named text fields) and its outcome, `pass` or `changes-needed` with `findings`,
+against the run without ending it. It is checked at once against the stage's completion rule, so a
+missing key is refused (`COMPLETION_REQUIRED`) while the agent can still add it; the last one recorded
+wins. The coordinator reads it from the run (`GET runs/:runId`, `run.handoffDraft`) and carries it
+into its settlement, which is checked again when it lands. A run the coordinator is not working (no
+admitted source) is still refused with `CHECKPOINT_REQUIRED`.
+
 On a successful claim, you have one fenced run, its stage rules, and the exact card to work. On an
 unsuccessful one, you have a reason you can handle without inventing work.
 

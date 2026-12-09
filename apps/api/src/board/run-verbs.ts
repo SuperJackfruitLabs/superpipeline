@@ -1,5 +1,7 @@
 import { commitCompletion } from './completion-commit';
 import { hasCheckpointPolicy } from './checkpoint-policy-admin';
+import { recordHandoffDraft } from './checkpoint-handoff-draft';
+import { hasCheckpointSource } from './checkpoint-source';
 export { returnCard } from './completion-commit';
 import { outcomeInputError, type StageOutcome, type TaskState } from '@superpipeline/contract';
 import type { JsonValue } from '../json';
@@ -249,7 +251,11 @@ export async function complete(deps: RunVerbsDeps, input: CompleteVerbInput): Pr
 
   const card = deps.mustGetCard(cardId);
   const stages = deps.stages();
-  if (hasCheckpointPolicy(stages.find((stage) => stage.key === card.currentStageKey))) {
+  const checkpointStage = stages.find((stage) => stage.key === card.currentStageKey);
+  if (checkpointStage && hasCheckpointPolicy(checkpointStage)) {
+    // Never settled here: the coordinator settles a checkpoint stage from the bench. A run it works
+    // (its source admitted) records what the agent hands on, for the coordinator to carry.
+    if (hasCheckpointSource(deps.sql, input.runId, input.leaseEpoch)) return recordHandoffDraft(deps, input, run, card, checkpointStage);
     return { ok: false, code: 'CHECKPOINT_REQUIRED', message: 'this stage requires coordinator checkpoint settlement, which is not enabled' };
   }
   const stageIndex = stages.findIndex((stage) => stage.key === card.currentStageKey);

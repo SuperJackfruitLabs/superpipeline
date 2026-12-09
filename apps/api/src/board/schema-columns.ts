@@ -73,6 +73,12 @@ export function migrateCardAndRunColumns(sql: SqlStorage): void {
   } catch {
     // column already exists
   }
+  /** A checkpoint run's recorded handoff and outcome (checkpoint-handoff-draft.ts), for the coordinator to carry. */
+  try {
+    sql.exec(`ALTER TABLE runs ADD COLUMN handoff_draft_json TEXT`);
+  } catch {
+    // column already exists
+  }
   try {
     sql.exec(`ALTER TABLE runs ADD COLUMN failure_reason TEXT`);
   } catch {

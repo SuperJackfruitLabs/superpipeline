@@ -203,6 +203,15 @@ export async function admitCheckpointSource(
 }
 
 /** Actual stored source plus current Board SQL, never fields from a submitted report. */
+/**
+ * Whether this run, under this lease, has an admitted checkpoint source: it is being worked through the
+ * coordinator, which settles it. Existence only; `currentCheckpointSource` is what checks one.
+ */
+export function hasCheckpointSource(sql: SqlStorage, runId: string, leaseEpoch: number): boolean {
+  if (!sql.exec("SELECT 1 FROM sqlite_master WHERE type='table' AND name='proposed_checkpoint_sources'").toArray().length) return false;
+  return sql.exec('SELECT 1 FROM proposed_checkpoint_sources WHERE run_id=? AND epoch=?', runId, leaseEpoch).toArray().length > 0;
+}
+
 export function currentCheckpointSource(board: SourceBoard, runId: string): CheckpointClaimSnapshot {
   const saved = stored(board.sql, runId);
   if (!saved) throw new Error('CHECKPOINT_SOURCE_MISSING');
