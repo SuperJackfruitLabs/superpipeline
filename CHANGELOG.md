@@ -14,6 +14,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Entries g
 
 ## Unreleased
 
+- **A refused checkpoint settlement shows on the card.** When the board refuses a bench result for the stage's own rules (`COMPLETION_REQUIRED`, `INVALID_OUTCOME`, `APPROVAL_SUBJECT_REQUIRED`, `INVALID_COMPLETION_STATE`), the card's history gets an `error` entry with the code, the missing handoff keys and the run's attempt. The card does not move and the reporter's answer is unchanged; the same refusal sent again is recorded once.
+- **`supi set-stage --checkpoint-policy <file|->`** and `--card-checkpoint-policy <file|->`, with `--clear-checkpoint-policy` and `--clear-card-checkpoint-policy`, set or remove one stage's bench policy without replacing the pipeline. The board checks it against the policy contract and still takes it only from a workspace owner or admin.
+
 ## v0.0.39 — 2026-11-29
 
 - **`superpipeline_submit_for_review` refuses on a checkpoint stage** with `CHECKPOINT_REQUIRED`, as `superpipeline_complete` already did. An agent refused `complete` on a remote bench stage submitted the card for review instead; the card went to a person and the coordinator's settlement never ran.
