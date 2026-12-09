@@ -1,7 +1,7 @@
 import { initPrivateCheckpointBoard } from './helpers/checkpoint-policy';
 import { env, runInDurableObject } from 'cloudflare:test';
 import { afterEach, beforeAll, expect, it } from 'vitest';
-import { BoardDO } from '../src/board/board-do';
+import { BoardDO, type StageDef } from '../src/board/board-do';
 import type { BoardContext } from '../src/board/context';
 import { boards } from '../src/routes/boards/entry';
 import { ensureOrgTenant } from '../src/auth/org-tenancy';
@@ -31,7 +31,7 @@ async function send(path: string, auth: string, method = 'POST', body = '{}') {
 async function fixture(check: (f: {
   path: string; readPath: string; raw: string; runId: string;
   inspect: <T>(fn: (b: BoardDO, c: BoardContext, state: DurableObjectState) => T | Promise<T>) => Promise<T>;
-}) => Promise<void>) {
+}) => Promise<void>, completion?: StageDef['completion']) {
   return withReporting(() => withOrgPlane(async () => {
     const tenantId = await ensureOrgTenant(env.DB, ORG);
     await env.DB.prepare('UPDATE tenants SET forge_host=? WHERE id=?').bind('forge.example.test', tenantId).run();
@@ -50,7 +50,7 @@ async function fixture(check: (f: {
         ...corpus.producerBaseline.policy, reporterPrincipalId: SERVICE,
       })));
       await initPrivateCheckpointBoard(board, { id, tenantId, name: 'Settlement', stages: [
-        { key: 'test', name: 'Test', order: 0, ownerKind: 'capability', owner: 'code', checkpointPolicy: policy },
+        { key: 'test', name: 'Test', order: 0, ownerKind: 'capability', owner: 'code', checkpointPolicy: policy, ...(completion ? { completion } : {}) },
         { key: 'review', name: 'Review', order: 1, ownerKind: 'human' },
       ] });
       const card = await board.createCard({ title: 'Work', ownerUserId: 'usr_example' });
@@ -178,3 +178,59 @@ it('refuses expired issuer credentials and altered historical settlement without
     expect(state.storage.sql.exec('SELECT * FROM proposed_checkpoint_receipts').toArray()).toHaveLength(1);
   });
 }));
+
+function detailOf(row: Record<string, SqlStorageValue> | undefined): unknown {
+  const detail = row?.detail_json;
+  if (typeof detail !== 'string') throw new Error('expected activity detail');
+  return JSON.parse(detail);
+}
+it('a settlement refused for the stage\'s completion rule leaves one note on the card, naming the missing keys', () => fixture(async (f) => {
+  const auth = await token();
+  const before = await f.inspect((_board, _context, state) => ({
+    cards: state.storage.sql.exec('SELECT * FROM cards').toArray(),
+    runs: state.storage.sql.exec('SELECT status, outcome FROM runs').toArray(),
+  }));
+  const refused = await send(f.path, auth, 'POST', f.raw);
+  expect(refused.status).toBe(409);
+  // The caller's answer is what it always was.
+  expect(await refused.json()).toMatchObject({ error: { code: 'COMPLETION_REQUIRED', message: 'COMPLETION_REQUIRED' } });
+  const notes = () => f.inspect((_board, _context, state) =>
+    state.storage.sql.exec("SELECT run_id, card_id, type, body, detail_json FROM activities WHERE type = 'error'").toArray());
+  const [note, ...rest] = await notes();
+  expect(rest).toEqual([]);
+  const body: typeof corpus.producerBaseline.settlementRequest = JSON.parse(f.raw);
+  expect(note).toMatchObject({ run_id: f.runId, card_id: body.checkpoint.binding.cardId });
+  expect(note?.body).toContain('COMPLETION_REQUIRED');
+  expect(note?.body).toContain('summary, prUrl');
+  expect(detailOf(note)).toEqual({
+    parameter: { handoff: ['summary', 'prUrl', 'test'] },
+    result: { met: false, code: 'COMPLETION_REQUIRED', reason: 'the handoff is missing summary, prUrl', missingHandoffKeys: ['summary', 'prUrl'] },
+    signal: null,
+    checkpoint: { runId: f.runId, leaseEpoch: body.checkpoint.binding.leaseEpoch,
+      attemptId: body.checkpoint.binding.attemptId, stageKey: 'test' },
+  });
+  // Retrying the same body is answered the same and does not add a second note.
+  expect((await send(f.path, auth, 'POST', f.raw)).status).toBe(409);
+  expect(await notes()).toHaveLength(1);
+  // A body refused for a different reason is a different refusal.
+  const partial = { ...body, handoff: { ...body.handoff, summary: 'Done' } };
+  expect((await send(f.path, auth, 'POST', JSON.stringify(partial))).status).toBe(409);
+  const after = await notes();
+  expect(after).toHaveLength(2);
+  expect(detailOf(after[1])).toMatchObject({ result: { missingHandoffKeys: ['prUrl'] } });
+  // Nothing moved: the card, the run and the receipts are as they were.
+  await f.inspect((_board, _context, state) => {
+    expect(state.storage.sql.exec('SELECT * FROM cards').toArray()).toEqual(before.cards);
+    expect(state.storage.sql.exec('SELECT status, outcome FROM runs').toArray()).toEqual(before.runs);
+    expect(state.storage.sql.exec("SELECT name FROM sqlite_master WHERE name='proposed_checkpoint_receipts'").toArray()).toEqual([]);
+  });
+}, { handoff: ['summary', 'prUrl', 'test'] }));
+
+it('a refusal that is not the stage\'s rule leaves no note', () => fixture(async (f) => {
+  const changed: typeof corpus.producerBaseline.settlementRequest = JSON.parse(f.raw);
+  changed.checkpoint.binding.leaseEpoch += 1;
+  expect((await send(f.path, await token(), 'POST', JSON.stringify(changed))).status).toBe(409);
+  await f.inspect((_board, _context, state) => {
+    expect(state.storage.sql.exec("SELECT * FROM activities WHERE type = 'error'").toArray()).toEqual([]);
+  });
+}, { handoff: ['summary'] }));

@@ -68,6 +68,27 @@ placement service is unchanged. Set it in the stage JSON (`PATCH /v1/boards/:id/
 `supi set-stage` has no flag for it. See [Services](/build/services/#placing-work) for the
 placement service's side.
 
+## Remote bench stages
+
+A stage with a **checkpoint policy** runs its work on a SuperBench bench: the policy names the
+repositories, the node, the executors (1 to 32) that may work there and the service that reports
+the result. Set or clear it on one stage, from a file or stdin:
+
+```sh
+supi set-stage <boardId> <stageKey> --checkpoint-policy policy.json
+supi set-stage <boardId> <stageKey> --clear-checkpoint-policy
+```
+
+`--card-checkpoint-policy` sets the allowlist of a stage whose cards choose their repositories; a
+stage carries one of the two, never both. The board checks the policy against its contract, takes it
+only from a workspace owner or admin (`WORKSPACE_ADMIN_REQUIRED`), and refuses a change while the
+stage has a working run or a working or waiting card (`STAGE_NOT_EMPTY`).
+
+When the reporter's result does not meet the stage's completion rule (a handoff key missing or
+blank, for one), the board refuses it and the card does not move. The card's history says so: an
+`error` entry naming the refusal's code, the missing handoff keys and the run's attempt. A reporter
+sending the same refusal again does not add a second one.
+
 ## Runbooks and completion
 
 A stage can carry prose telling whoever claims a card there what to do, and a declaration of what

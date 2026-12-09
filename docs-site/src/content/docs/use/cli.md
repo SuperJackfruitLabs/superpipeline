@@ -182,12 +182,19 @@ supi set-stages <boardId> <file|->    # replace the whole pipeline
 supi set-stage <boardId> <stageKey> [--instructions <file|->] [--clear-instructions]
                                      [--name <name>] [--gate none|approval] [--wip <n>|none]
                                      [--owner <capability>] [--completion <file|->] [--clear-completion]
+                                     [--checkpoint-policy <file|->] [--clear-checkpoint-policy]
+                                     [--card-checkpoint-policy <file|->] [--clear-card-checkpoint-policy]
 ```
 
 **Prefer `set-stage`.** It changes one stage and leaves the others alone, including a concurrent
 edit to a stage you did not mean to touch. `set-stages` replaces the pipeline and discards whatever
 it was not told about — it has destroyed a board's stage instructions once. See
 [Stage runbooks and completion](/use/runbooks/).
+
+`--checkpoint-policy` makes a stage a remote bench stage, and `--card-checkpoint-policy` one whose
+cards choose their repositories; each reads the policy JSON from a file or stdin. The board checks
+it against its contract, takes it only from a workspace owner or admin, and refuses a change while
+work is active on the stage (`STAGE_NOT_EMPTY`).
 
 ## Recurring work
 
