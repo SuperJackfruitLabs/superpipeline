@@ -7,6 +7,8 @@ import { settleCheckpoint, type ProposedCheckpointReceipt } from './checkpoint-c
 import { checkpointTransaction, commitCheckpointCompletion } from './checkpoint-completion';
 import { currentCheckpointSource } from './checkpoint-source';
 import { readCheckpointReceipt, requireCheckpointActor } from './checkpoint-receipt';
+import { CheckpointRuleRefusal, recordCheckpointRefusal } from './checkpoint-refusal';
+import { logError } from '../log';
 
 const codes = ['INVALID_CHECKPOINT', 'NOT_CHECKPOINT_REPORTER', 'STALE_LEASE', 'CHECKPOINT_CONFLICT',
   'CHECKPOINT_RECEIPT_MISSING', 'CHECKPOINT_RECEIPT_NOT_SAVED', 'INVALID_CHECKPOINT_RECEIPT',
@@ -35,12 +37,23 @@ export function submit(board: BoardContext, actor: VerifiedCheckpointReporter, r
     const tenant = await tenantById(board.env.DB, source.tenantId);
     if (!tenant || tenant.id !== source.tenantId) throw new Error('CHECKPOINT_REFERENCE_MAPPING_REQUIRED');
     const mapping = { tenantId: tenant.id, forgeHost: tenant.forgeHost, reporterPrincipalId: savedActor.principalId };
-    return await settleCheckpoint({
-      sql: board.sql, nowMs: () => board.nowMs(), reporter: () => savedActor,
-      current: () => currentCheckpointSource(board, runId),
-      transaction: (commit) => checkpointTransaction(board, commit),
-      commit: (input) => commitCheckpointCompletion(board, input, mapping),
-    }, bytes, runId);
+    try {
+      return await settleCheckpoint({
+        sql: board.sql, nowMs: () => board.nowMs(), reporter: () => savedActor,
+        current: () => currentCheckpointSource(board, runId),
+        transaction: (commit) => checkpointTransaction(board, commit),
+        commit: (input) => commitCheckpointCompletion(board, input, mapping),
+      }, bytes, runId);
+    } catch (error) {
+      // The settlement has rolled back. The caller's answer is unchanged; the card hears why
+      // it did not move, which otherwise only the reporter's log would say.
+      // A failed note must not change that answer.
+      if (error instanceof CheckpointRuleRefusal) {
+        try { recordCheckpointRefusal(board, error); }
+        catch { logError('checkpoint refusal was not recorded on the card'); }
+      }
+      throw error;
+    }
   });
 }
 export function read(board: BoardContext, actor: VerifiedCheckpointReporter, runId: string) {

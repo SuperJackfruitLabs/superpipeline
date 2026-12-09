@@ -157,7 +157,11 @@ One owned synchronous SQLite transaction inserts the receipt, projects commit
 references and calls the real completion helper for run, card, gates and outboxes.
 Reference completion requirements count only the current run’s references or
 user-added references, matching ordinary completion. An inner completion refusal
-throws so no receipt can acknowledge a refused handoff. Ignored reference writes,
+throws so no receipt can acknowledge a refused handoff. A refusal of the stage's
+own rules (completion, outcome, bound approval, card completion override) is then
+recorded on the card, after the rollback, as one `error` activity per distinct
+refusal (code, reason, missing handoff keys, run, epoch and attempt); the card and
+run are unchanged and the caller's answer is the same code. Ignored reference writes,
 receipt writes and later failures roll back the entire transaction.
 
 Reference projection generates one commit locator per policy member. GitHub uses
