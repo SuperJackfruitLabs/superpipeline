@@ -192,8 +192,9 @@ it('a settlement refused for the stage\'s completion rule leaves one note on the
   }));
   const refused = await send(f.path, auth, 'POST', f.raw);
   expect(refused.status).toBe(409);
-  // The caller's answer is what it always was.
-  expect(await refused.json()).toMatchObject({ error: { code: 'COMPLETION_REQUIRED', message: 'COMPLETION_REQUIRED' } });
+  // The caller hears the code, and why in the rule's words: the same body is refused the same way on
+  // every retry, so the reporter fails the run with them rather than posting it again.
+  expect(await refused.json()).toMatchObject({ error: { code: 'COMPLETION_REQUIRED', message: 'the handoff is missing summary, prUrl' } });
   const notes = () => f.inspect((_board, _context, state) =>
     state.storage.sql.exec("SELECT run_id, card_id, type, body, detail_json FROM activities WHERE type = 'error'").toArray());
   const [note, ...rest] = await notes();
