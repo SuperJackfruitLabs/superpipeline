@@ -14,7 +14,10 @@ the request can carry.
 app sends you there and back (authorization code with PKCE); the terminal uses its device flow,
 `supi login`. Either way SuperPipeline verifies the token itself, against the service's published
 keys, rather than asking the service about each request — so a slow sign-in service does not slow
-a board.
+a board. It keeps the last keys it fetched for up to an hour. If it has none it can use and the
+sign-in service cannot be reached, it answers `503` with `token_check_unavailable` and a
+`Retry-After`: the token was not checked, not refused, so retry after that many seconds. `supi`
+does this for you, up to three tries.
 
 Your organization must have SuperPipeline enabled on the accounts service. If it does not, every
 request is refused with `product_not_enabled` and the organization named.

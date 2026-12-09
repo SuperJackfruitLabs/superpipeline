@@ -12,6 +12,8 @@ A service token is not a person and not an agent. It reaches only the routes on 
 the scope named for it, and only boards of the workspace the token belongs to:
 
 - no token, or one that does not verify: `401`;
+- the token could not be checked because the sign-in service's keys are out of reach: `503`
+  `token_check_unavailable` with `Retry-After`; retry, the token was not refused;
 - the right route without its scope: `403 FORBIDDEN`, naming the scope;
 - a board of another workspace: `404`, as if it did not exist.
 
