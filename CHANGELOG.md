@@ -14,6 +14,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Entries g
 
 ## Unreleased
 
+## v0.0.41 — 2026-12-10
+
 - **A token is no longer refused because the organization plane's keys could not be fetched.** When the key set is unreachable (a 5xx, a rate limit, a timeout) and nothing usable is cached, every route answers `503 token_check_unavailable` with `Retry-After` before it runs, instead of `401`. A set already held is still used for up to an hour past its ten-minute refresh while the plane cannot be reached. A failed fetch backs off (the issuer's own Retry-After, capped at a minute) rather than being retried by every request.
 - **A token naming a key this deployment has not seen refreshes the key set once, at most once every 30 seconds,** before it is refused; a refresh that fails is the 503 above, not a refusal.
 - **Each refused token is logged with why**, as `org-plane: token refused` and a reason code (`expired`, `bad_signature`, `unknown_kid`, `jwks_unavailable`, `audience_mismatch`, `issuer_mismatch`, `missing_claim`, `claims_invalid`, …), never the token.
