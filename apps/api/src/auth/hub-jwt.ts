@@ -21,7 +21,8 @@
  * That second point is deliberately one-directional. A key ADDED to the
  * published set is picked up right away: a token naming a `kid` this cache
  * has not seen triggers exactly one refetch before rejecting (see `keySet`
- * below). Without that, rotation would be safe to perform but unsafe to rely
+ * below), at most one per `KID_REFRESH_MIN_INTERVAL_MS` so a made-up `kid` is
+ * not a request at the issuer each. Without that, rotation would be safe to perform but unsafe to rely
  * on for up to `JWKS_TTL_MS` afterwards — the one case where that lag bites is
  * a suspected key compromise, exactly when you need the new key trusted
  * immediately, not in ten minutes. A key REMOVED from the set is a different
@@ -185,12 +186,18 @@ export function planeAudience(request: Request, env: { APP_URL?: string }): stri
  * carrying an unknown key, which is exactly what an attacker sends.
  *
  * Fetching it ourselves makes every failure path synchronous and catchable, and
- * makes the two properties the decision actually asks for explicit rather than
+ * makes the properties the decision actually asks for explicit rather than
  * inherited from a library's defaults:
  *
  *   - **No network in the verify path** while the cache is warm.
- *   - **Serve the last good set** if a refresh fails, so an issuer outage
- *     degrades new keys rather than stopping work.
+ *   - **Serve the last good set** if a refresh fails, for at most `JWKS_MAX_STALE_MS`, so an
+ *     issuer outage degrades new keys rather than stopping work.
+ *   - **A key set we could not fetch is not a bad token.** With nothing usable cached (a cold
+ *     isolate, or a set older than the staleness bound) the answer is `jwks_unavailable`, which
+ *     the caller turns into a 503 the client retries — never the 401 that tells it to throw the
+ *     token away. Each isolate holds its own cache, so a short issuer hiccup used to refuse
+ *     valid tokens only on the isolates that happened to start during it: the same token,
+ *     accepted and refused in the same second.
  */
 interface CachedSet {
   keys: JSONWebKeySet;
@@ -198,10 +205,35 @@ interface CachedSet {
   fetchedAt: number;
 }
 
+/** The outcome of asking for a key set: one to verify against, or none and how long to wait. */
+type KeyLookup = { kind: 'set'; set: CachedSet } | { kind: 'unavailable'; retryAfterS: number };
+
 const cache = new Map<string, CachedSet>();
 
 /** How long a fetched key set is used without re-checking. */
 const JWKS_TTL_MS = 10 * 60 * 1000;
+
+/**
+ * How long past its TTL the last good set is still served while the issuer cannot be reached.
+ * Bounded so that a set the issuer has since changed is not trusted forever; past it a token is
+ * answered `jwks_unavailable` rather than verified against keys nobody has confirmed for an hour.
+ */
+export const JWKS_MAX_STALE_MS = 60 * 60 * 1000;
+
+/**
+ * The least time between two refreshes triggered by an unknown `kid` for one key-set URL. The
+ * `kid` is the caller's to choose, so without this every token naming a made-up one would be a
+ * request at the issuer. A real rotation is picked up by the first such refresh; one that lands
+ * inside this interval after another waits it out.
+ */
+export const KID_REFRESH_MIN_INTERVAL_MS = 30 * 1000;
+
+/** After a failed fetch, how long to answer from what we hold instead of asking again (absent a Retry-After). */
+const FETCH_BACKOFF_MS = 5 * 1000;
+/** The longest an issuer's Retry-After may hold our fetches back. */
+const FETCH_BACKOFF_MAX_MS = 60 * 1000;
+/** A key-set fetch that takes longer than this is a failed one, not a request held open. */
+const FETCH_TIMEOUT_MS = 5 * 1000;
 
 /**
  * One fetch in flight per key-set URL, shared by every caller that needs it at the
@@ -214,37 +246,61 @@ const JWKS_TTL_MS = 10 * 60 * 1000;
  * once) would each fire their own request at the issuer. One rotation should
  * cost the issuer one extra request, not one per in-flight verification.
  */
-const inflight = new Map<string, Promise<CachedSet | null>>();
+const inflight = new Map<string, Promise<KeyLookup>>();
+/** Per key-set URL: when the last unknown-`kid` refresh started. */
+const lastKidRefresh = new Map<string, number>();
+/** Per key-set URL: no fetch before this time, after one failed. */
+const backoffUntil = new Map<string, number>();
 
 /** Test-only: drop the cache so each case starts cold. */
 export function __resetJwksCacheForTests(): void {
   cache.clear();
   inflight.clear();
+  lastKidRefresh.clear();
+  backoffUntil.clear();
 }
 
 function hasKid(set: CachedSet | undefined, kid: string): boolean {
   return !!set && set.keys.keys.some((key) => key.kid === kid);
 }
 
+const seconds = (ms: number): number => Math.max(1, Math.ceil(ms / 1000));
+
+/** A failed fetch's back-off: the issuer's Retry-After (or Better Auth's X-Retry-After) when it gives one, capped. */
+function backoffFor(res: Response | null): number {
+  const raw = res?.headers.get('retry-after') ?? res?.headers.get('x-retry-after');
+  const s = raw ? Number(raw) : NaN;
+  return Number.isFinite(s) && s > 0 ? Math.min(s * 1000, FETCH_BACKOFF_MAX_MS) : FETCH_BACKOFF_MS;
+}
+
 /** Fetch a fresh set from `opts.jwksUrl`, coalescing concurrent callers onto one request. */
-function fetchFresh(opts: JwsOptions): Promise<CachedSet | null> {
+function fetchFresh(opts: JwsOptions): Promise<KeyLookup> {
   const existing = inflight.get(opts.jwksUrl);
   if (existing) return existing;
 
-  const promise = (async (): Promise<CachedSet | null> => {
-    const doFetch = opts.fetch ?? fetch;
-    try {
-      const res = await doFetch(opts.jwksUrl);
-      if (!res.ok) return null;
-      const keys = (await res.json()) as JSONWebKeySet;
-      if (!Array.isArray(keys?.keys) || keys.keys.length === 0) return null;
+  const until = backoffUntil.get(opts.jwksUrl) ?? 0;
+  if (Date.now() < until) return Promise.resolve({ kind: 'unavailable', retryAfterS: seconds(until - Date.now()) });
 
-      const fresh: CachedSet = { keys, verify: createLocalJWKSet(keys), fetchedAt: Date.now() };
-      cache.set(opts.jwksUrl, fresh);
-      return fresh;
+  const promise = (async (): Promise<KeyLookup> => {
+    const doFetch = opts.fetch ?? fetch;
+    let res: Response | null = null;
+    try {
+      res = await doFetch(opts.jwksUrl, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+      if (res.ok) {
+        const keys = (await res.json()) as JSONWebKeySet;
+        if (Array.isArray(keys?.keys) && keys.keys.length > 0) {
+          const fresh: CachedSet = { keys, verify: createLocalJWKSet(keys), fetchedAt: Date.now() };
+          cache.set(opts.jwksUrl, fresh);
+          backoffUntil.delete(opts.jwksUrl);
+          return { kind: 'set', set: fresh };
+        }
+      }
     } catch {
-      return null;
+      // A refused connection, a timeout, a body that is not JSON: all the same "could not fetch".
     }
+    const wait = backoffFor(res);
+    backoffUntil.set(opts.jwksUrl, Date.now() + wait);
+    return { kind: 'unavailable', retryAfterS: seconds(wait) };
   })();
 
   inflight.set(opts.jwksUrl, promise);
@@ -257,44 +313,99 @@ function fetchFresh(opts: JwsOptions): Promise<CachedSet | null> {
   return promise;
 }
 
-async function keySet(opts: JwsOptions, kid: string): Promise<CachedSet | null> {
+async function keySet(opts: JwsOptions, kid: string): Promise<KeyLookup> {
   const now = Date.now();
   const cached = cache.get(opts.jwksUrl);
-  const isFresh = !!cached && now - cached.fetchedAt < JWKS_TTL_MS;
+  const age = cached ? now - cached.fetchedAt : Infinity;
+  const isFresh = age < JWKS_TTL_MS;
 
-  if (isFresh && hasKid(cached, kid)) return cached;
+  if (cached && isFresh && hasKid(cached, kid)) return { kind: 'set', set: cached };
 
-  if (isFresh) {
+  if (cached && isFresh) {
     // The TTL hasn't lapsed, but this `kid` isn't in the set we're holding —
-    // the signature of a rotation since our last fetch. Refetch once. A
-    // failure here does NOT fall back to the set we already have: that set is
-    // by definition the one missing this key, so serving it stale would just
-    // relocate the same wrong rejection rather than fix it, while quietly
-    // making "the refetch failed" indistinguishable from "the key doesn't
-    // exist". Fail closed instead — reject, and let the next attempt retry.
+    // the signature of a rotation since our last fetch. Refetch once (joining a
+    // refresh already in flight), at most once per KID_REFRESH_MIN_INTERVAL_MS.
+    // Inside that interval the set we hold is the answer, and the token is refused
+    // as naming a key we do not have.
+    if (!inflight.has(opts.jwksUrl)) {
+      const last = lastKidRefresh.get(opts.jwksUrl);
+      if (last !== undefined && now - last < KID_REFRESH_MIN_INTERVAL_MS) return { kind: 'set', set: cached };
+      lastKidRefresh.set(opts.jwksUrl, now);
+    }
+    // A failed refetch does NOT fall back to the set we hold: that set is by
+    // definition the one missing this key, so serving it would refuse the token as
+    // unknown when the truth is that we could not look. Unavailable, so the client
+    // retries.
     return await fetchFresh(opts);
   }
 
   // Cold cache or the TTL genuinely expired: the existing periodic refresh.
   // An issuer outage degrades new keys, not verification of tokens signed by
-  // a key we already hold.
+  // a key we already hold, for as long as the staleness bound allows.
   const fresh = await fetchFresh(opts);
-  return fresh ?? cached ?? null;
+  if (fresh.kind === 'set') return fresh;
+  if (cached && age < JWKS_TTL_MS + JWKS_MAX_STALE_MS && hasKid(cached, kid)) return { kind: 'set', set: cached };
+  return fresh;
+}
+
+/**
+ * Why a token was refused, as a code safe to log: it names the failure, never the token.
+ *
+ * `jwks_unavailable` is the one that is not about the token at all — the keys to check it could not
+ * be fetched — and the only one a caller should answer with a retry instead of a refusal.
+ */
+export type TokenRefusal =
+  | 'malformed'
+  | 'unsupported_alg'
+  | 'no_kid'
+  | 'jwks_unavailable'
+  | 'unknown_kid'
+  | 'bad_signature'
+  | 'expired'
+  | 'not_yet_valid'
+  | 'issuer_mismatch'
+  | 'audience_mismatch'
+  | 'missing_claim'
+  | 'claims_invalid'
+  | 'invalid';
+
+export type JwsVerdict =
+  | { ok: true; payload: JWTPayload }
+  | { ok: false; reason: TokenRefusal; /** Set on `jwks_unavailable`: when to try again. */ retryAfterS?: number };
+
+/** jose's failure, as one of our codes. Read by `code`, so a second copy of jose cannot break an `instanceof`. */
+function refusalOf(error: unknown): TokenRefusal {
+  if (typeof error !== 'object' || error === null || !('code' in error)) return 'invalid';
+  const code = error.code;
+  if (code === 'ERR_JWT_EXPIRED') return 'expired';
+  if (code === 'ERR_JWS_SIGNATURE_VERIFICATION_FAILED') return 'bad_signature';
+  if (code === 'ERR_JWKS_NO_MATCHING_KEY' || code === 'ERR_JWKS_MULTIPLE_MATCHING_KEYS') return 'unknown_kid';
+  if (code === 'ERR_JWT_CLAIM_VALIDATION_FAILED') {
+    const claim = 'claim' in error ? error.claim : undefined;
+    const reason = 'reason' in error ? error.reason : undefined;
+    if (reason === 'missing') return 'missing_claim';
+    if (claim === 'aud') return 'audience_mismatch';
+    if (claim === 'iss') return 'issuer_mismatch';
+    if (claim === 'nbf' || claim === 'iat') return 'not_yet_valid';
+    return 'invalid';
+  }
+  if (code === 'ERR_JWS_INVALID' || code === 'ERR_JWT_INVALID') return 'malformed';
+  return 'invalid';
 }
 
 /**
  * Header check, key lookup and signature/iss/aud/exp verification shared by every issuer this
- * plane trusts, returning the verified payload or null.
+ * plane trusts, returning the verified payload or why not.
  *
- * Null for every failure, deliberately: a caller that cannot tell "expired"
- * from "forged" cannot accidentally treat one as the other, and neither is a
- * reason to let the request through. What the caller does with null is refuse.
+ * Every refusal is a refusal: a caller that sees `ok: false` lets nothing through. The reason is
+ * for the log, and for the one distinction a caller must draw — `jwks_unavailable` (retry) from
+ * the rest (the token is not accepted).
  *
  * jose's `audience` option accepts a token whose `aud` is a string equal to it OR an array
  * containing it (issuer contract §2).
  */
-export async function verifyJws(token: string, opts: JwsOptions): Promise<JWTPayload | null> {
-  if (!token) return null;
+export async function verifyJwsVerdict(token: string, opts: JwsOptions): Promise<JwsVerdict> {
+  if (!token) return { ok: false, reason: 'malformed' };
 
   // Reject an unsupported algorithm, or a header naming no `kid` at all,
   // BEFORE asking jose to verify or touching the key set.
@@ -312,23 +423,24 @@ export async function verifyJws(token: string, opts: JwsOptions): Promise<JWTPay
   // flood of headers with no `kid` would be a flood of requests at the
   // issuer. Rejecting it here, before any key lookup, closes that off.
   const header = token.split('.')[0];
-  if (!header) return null;
+  if (!header) return { ok: false, reason: 'malformed' };
   let kid: string;
   try {
     const decoded = JSON.parse(atob(header.replace(/-/g, "+").replace(/_/g, "/"))) as {
       alg?: unknown;
       kid?: unknown;
     };
-    if (decoded.alg !== "EdDSA") return null;
-    if (typeof decoded.kid !== "string" || decoded.kid === "") return null;
+    if (decoded.alg !== "EdDSA") return { ok: false, reason: 'unsupported_alg' };
+    if (typeof decoded.kid !== "string" || decoded.kid === "") return { ok: false, reason: 'no_kid' };
     kid = decoded.kid;
   } catch {
-    return null; // not even a JWT
+    return { ok: false, reason: 'malformed' }; // not even a JWT
   }
 
   try {
-    const set = await keySet(opts, kid);
-    if (!set) return null;
+    const lookup = await keySet(opts, kid);
+    if (lookup.kind === 'unavailable') return { ok: false, reason: 'jwks_unavailable', retryAfterS: lookup.retryAfterS };
+    const set = lookup.set;
 
     // `keySet` already refetched once if `kid` was missing; if it's STILL
     // missing, stop here rather than handing it to `jwtVerify`. This removes
@@ -351,7 +463,7 @@ export async function verifyJws(token: string, opts: JwsOptions): Promise<JWTPay
     // criteria was considered and rejected: duplicating a library's matching
     // rules in our own code, where they will drift from the library's own, is
     // a worse defect than the warning it would remove.
-    if (!hasKid(set, kid)) return null;
+    if (!hasKid(set, kid)) return { ok: false, reason: 'unknown_kid' };
 
     const { payload } = await jwtVerify(token, set.verify, {
       issuer: opts.issuer,
@@ -364,12 +476,17 @@ export async function verifyJws(token: string, opts: JwsOptions): Promise<JWTPay
       // choosing.
       algorithms: ['EdDSA'],
     });
-    return payload;
-  } catch {
-    // Expired, wrong issuer, unknown key, bad signature, malformed — all the
-    // same answer to a caller: not authorized.
-    return null;
+    return { ok: true, payload };
+  } catch (error) {
+    // Expired, wrong issuer, unknown key, bad signature, malformed — all refused; the code says which.
+    return { ok: false, reason: refusalOf(error) };
   }
+}
+
+/** `verifyJwsVerdict` for a caller that needs only yes or no: the payload, or null for every refusal. */
+export async function verifyJws(token: string, opts: JwsOptions): Promise<JWTPayload | null> {
+  const verdict = await verifyJwsVerdict(token, opts);
+  return verdict.ok ? verdict.payload : null;
 }
 
 /** Verify a hub token and return its claims, or null. */

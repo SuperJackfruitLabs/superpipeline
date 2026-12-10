@@ -14,6 +14,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Entries g
 
 ## Unreleased
 
+- **A token is no longer refused because the organization plane's keys could not be fetched.** When the key set is unreachable (a 5xx, a rate limit, a timeout) and nothing usable is cached, every route answers `503 token_check_unavailable` with `Retry-After` before it runs, instead of `401`. A set already held is still used for up to an hour past its ten-minute refresh while the plane cannot be reached. A failed fetch backs off (the issuer's own Retry-After, capped at a minute) rather than being retried by every request.
+- **A token naming a key this deployment has not seen refreshes the key set once, at most once every 30 seconds,** before it is refused; a refresh that fails is the 503 above, not a refusal.
+- **Each refused token is logged with why**, as `org-plane: token refused` and a reason code (`expired`, `bad_signature`, `unknown_kid`, `jwks_unavailable`, `audience_mismatch`, `issuer_mismatch`, `missing_claim`, `claims_invalid`, …), never the token.
+- **`supi` waits and retries on `token_check_unavailable`** (the server's Retry-After, at most 10 seconds, three tries in all) and, if it persists, says the token could not be checked rather than that it was not accepted.
+
 ## v0.0.40 — 2026-12-09
 
 - **An agent on a bench stage records its handoff and outcome with `complete`.** On a checkpoint stage whose source the coordinator admitted, `complete` (`superpipeline_complete`) no longer refuses: it records the handoff's named fields and `pass` or `changes-needed` with `findings` against the run, checked at once against the stage's completion rule (`COMPLETION_REQUIRED` names the missing keys while the agent can still add them). Nothing settles and the card does not move. The run's context (`GET runs/:runId`) carries it as `run.handoffDraft` for the coordinator to put in its settlement; a `changes-needed` settlement sends the card to the stage's return stage.

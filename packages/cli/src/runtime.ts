@@ -78,6 +78,29 @@ export async function credentialOrExit() {
   return c;
 }
 
+/** How many times a request is sent while the server answers `token_check_unavailable`. */
+export const TOKEN_CHECK_ATTEMPTS = 3;
+/** The longest one wait for `token_check_unavailable` may be, whatever Retry-After says. */
+const TOKEN_CHECK_MAX_WAIT_MS = 10_000;
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** A 503 the server sends before any route runs, when it could not fetch the keys to check the token. */
+function tokenCheckUnavailable(res: Response, body: string): boolean {
+  if (res.status !== 503) return false;
+  try {
+    const parsed: unknown = JSON.parse(body);
+    return typeof parsed === "object" && parsed !== null && "error" in parsed && parsed.error === "token_check_unavailable";
+  } catch {
+    return false;
+  }
+}
+
+function retryAfterMs(res: Response): number {
+  const s = Number(res.headers.get("retry-after"));
+  return Number.isFinite(s) && s > 0 ? Math.min(s * 1000, TOKEN_CHECK_MAX_WAIT_MS) : 1000;
+}
+
 /**
  * `conflict`, when given, is the sentence a 409 prints instead of the generic "returned 409" — for
  * a request that carried a precondition, where 409 means exactly one thing and the person should
@@ -85,16 +108,28 @@ export async function credentialOrExit() {
  */
 export async function api(path: string, init: RequestInit = {}, opts: { conflict?: string } = {}): Promise<unknown> {
   const c = await credentialOrExit();
-  const res = await fetch(baseUrl() + path, {
-    ...init,
-    headers: {
-      Authorization: `Bearer ${c.token}`,
-      "Content-Type": "application/json",
-      ...init.headers,
-    },
-  });
-  const body = await res.text();
+  const send = () =>
+    fetch(baseUrl() + path, {
+      ...init,
+      headers: {
+        Authorization: `Bearer ${c.token}`,
+        "Content-Type": "application/json",
+        ...init.headers,
+      },
+    });
+  let res = await send();
+  let body = await res.text();
+  // The server could not fetch the organization plane's keys, so it did not check the token at
+  // all and ran nothing: a short outage, not a bad token. Wait as told (capped) and send again.
+  for (let attempt = 1; attempt < TOKEN_CHECK_ATTEMPTS && tokenCheckUnavailable(res, body); attempt++) {
+    await sleep(retryAfterMs(res));
+    res = await send();
+    body = await res.text();
+  }
 
+  if (tokenCheckUnavailable(res, body)) {
+    fail("superpipeline could not check that token just now (503): the organization plane's keys are unreachable.", "  The token may be fine. Try again in a minute.");
+  }
   if (res.status === 401) {
     fail("superpipeline did not accept that token (401).", "  supi login   (fleet login, for a server not yet on the organization plane)");
   }

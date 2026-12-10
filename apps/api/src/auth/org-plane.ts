@@ -1,11 +1,12 @@
 /**
  * The Organization plane as this deployment sees it: whether it is on, and what a token from it
  * must look like (accounts `2026-10-06-issuer-contract.md` §§1–2). Verification is the same
- * hardened path the hub's tokens take (`verifyJws`); only the claim shape differs.
+ * hardened path the hub's tokens take (`verifyJwsVerdict`); only the claim shape differs.
  */
 import type { JWTPayload } from 'jose';
 import type { Env } from '../env';
-import { verifyJws } from './hub-jwt';
+import { verifyJwsVerdict, type TokenRefusal } from './hub-jwt';
+import { logWarn } from '../log';
 
 export const ORG_PLANE_PRODUCT = 'superpipeline';
 export const ORG_PLANE_SOURCE = 'org-plane';
@@ -75,6 +76,49 @@ export interface OrgPlaneClaims extends JWTPayload {
 
 const strings = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
 
+export type OrgPlaneVerdict =
+  | { ok: true; claims: OrgPlaneClaims }
+  | { ok: false; reason: TokenRefusal; retryAfterS?: number };
+
+/**
+ * Verify a plane token for `audience`, and say why not. Entitlement is NOT checked here — see
+ * `entitles`. Every refusal is logged once, as its reason code and never the token, so "the
+ * plane did not accept that token" can be told apart after the fact: expired, a bad signature,
+ * a key we do not have, the keys unreachable, minted for another audience.
+ */
+export async function verifyOrgPlaneVerdict(
+  token: string,
+  cfg: OrgPlaneConfig,
+  audience: string,
+  fetchImpl?: typeof fetch,
+): Promise<OrgPlaneVerdict> {
+  const v = await verifyJwsVerdict(token, {
+    issuer: cfg.issuer,
+    jwksUrl: cfg.jwksUrl,
+    audience,
+    requiredClaims: ['exp', 'iat', 'jti', 'sub'],
+    fetch: fetchImpl,
+  });
+  const verdict: OrgPlaneVerdict = v.ok
+    ? claimsOf(v.payload)
+    : { ok: false, reason: v.reason, ...(v.retryAfterS !== undefined && { retryAfterS: v.retryAfterS }) };
+  if (!verdict.ok) logWarn('org-plane: token refused', { reason: verdict.reason });
+  return verdict;
+}
+
+/** The contract's claim shape on a verified payload, or `claims_invalid`. */
+function claimsOf(p: JWTPayload): OrgPlaneVerdict {
+  const bad: OrgPlaneVerdict = { ok: false, reason: 'claims_invalid' };
+  if (typeof p.sub !== 'string' || !PRN.test(p.sub)) return bad;
+  const kind = p.principalKind;
+  if (kind !== 'human' && kind !== 'agent' && kind !== 'service') return bad;
+  if (typeof p.org !== 'string' || !ORG.test(p.org)) return bad;
+  if (!strings(p.ent)) return bad;
+  if (!strings(p.mayDispatch) || !p.mayDispatch.every((id) => PRN.test(id))) return bad;
+  if (typeof p.mayGrantReach !== 'boolean') return bad;
+  return { ok: true, claims: p as OrgPlaneClaims };
+}
+
 /** Verify a plane token for `audience`, or null. Entitlement is NOT checked here — see `entitles`. */
 export async function verifyOrgPlaneToken(
   token: string,
@@ -82,22 +126,8 @@ export async function verifyOrgPlaneToken(
   audience: string,
   fetchImpl?: typeof fetch,
 ): Promise<OrgPlaneClaims | null> {
-  const p = await verifyJws(token, {
-    issuer: cfg.issuer,
-    jwksUrl: cfg.jwksUrl,
-    audience,
-    requiredClaims: ['exp', 'iat', 'jti', 'sub'],
-    fetch: fetchImpl,
-  });
-  if (!p) return null;
-  if (typeof p.sub !== 'string' || !PRN.test(p.sub)) return null;
-  const kind = p.principalKind;
-  if (kind !== 'human' && kind !== 'agent' && kind !== 'service') return null;
-  if (typeof p.org !== 'string' || !ORG.test(p.org)) return null;
-  if (!strings(p.ent)) return null;
-  if (!strings(p.mayDispatch) || !p.mayDispatch.every((id) => PRN.test(id))) return null;
-  if (typeof p.mayGrantReach !== 'boolean') return null;
-  return p as OrgPlaneClaims;
+  const verdict = await verifyOrgPlaneVerdict(token, cfg, audience, fetchImpl);
+  return verdict.ok ? verdict.claims : null;
 }
 
 export function entitles(claims: Pick<OrgPlaneClaims, 'ent'>): boolean {

@@ -77,6 +77,8 @@ export function planeEnv(over: Record<string, unknown> = {}): Env {
 export async function withOrgPlane<T>(
   fn: (calls: string[]) => Promise<T>,
   extra?: (url: string, init?: RequestInit) => Response | null | Promise<Response | null>,
+  /** Answers the JWKS URL instead of the key set, given it: an outage, a 429, a slow issuer. */
+  jwks?: (jwksBody: string) => Response | Promise<Response>,
 ): Promise<T> {
   const { jwksBody } = await planeKeys();
   const realFetch = globalThis.fetch;
@@ -87,7 +89,7 @@ export async function withOrgPlane<T>(
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = input instanceof Request ? input.url : String(input);
     calls.push(url);
-    if (url === PLANE_JWKS) return new Response(jwksBody, { headers: { 'content-type': 'application/json' } });
+    if (url === PLANE_JWKS) return jwks ? jwks(jwksBody) : new Response(jwksBody, { headers: { 'content-type': 'application/json' } });
     const answered = extra ? await extra(url, init) : null;
     if (answered) return answered;
     return realFetch(input as RequestInfo, init);

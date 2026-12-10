@@ -16,7 +16,8 @@ export async function devFixture({ request, env, path }: WorkerRequest): Promise
 }
 
 // Contract §2: a plane token whose `ent` lacks superpipeline is told so, by name, before any
-// route can turn it into a generic 401/403. Inert unless ORG_PLANE_ISSUER is set.
+// route can turn it into a generic 401/403; a plane token that could not be checked because the
+// plane's keys are unreachable is a 503 with Retry-After, not a 401. Inert unless ORG_PLANE_ISSUER is set.
 export async function orgPlaneEntitlement({ request, env }: WorkerRequest): Promise<Response | Next> {
   const notEnabled = await entitlementRefusal(request, env);
   if (notEnabled) return notEnabled;
