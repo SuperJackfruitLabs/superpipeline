@@ -14,6 +14,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Entries g
 
 ## Unreleased
 
+- **A card a person moves into a stage carries the work upstream of it, not that stage's own old handoff.** A move used to leave the card's handoff as it was, so a card moved back to retry a stage was handed what that stage had last produced (a pull-request stage that reported "not opened" was given "not opened", not the commit and branch the stage before it settled). Now the next claim and the run context get the handoff of the card's most recent settled run at a stage before the target: completed and advanced, so a judge's `changes-needed` or a `needs-person` does not count. With none (the first stage, or a card that never ran) the stage starts with no handoff. A judge's return, a reviewer's request-changes and a resume still carry their feedback as before.
+
 ## v0.0.41 — 2026-12-10
 
 - **A token is no longer refused because the organization plane's keys could not be fetched.** When the key set is unreachable (a 5xx, a rate limit, a timeout) and nothing usable is cached, every route answers `503 token_check_unavailable` with `Retry-After` before it runs, instead of `401`. A set already held is still used for up to an hour past its ten-minute refresh while the plane cannot be reached. A failed fetch backs off (the issuer's own Retry-After, capped at a minute) rather than being retried by every request.

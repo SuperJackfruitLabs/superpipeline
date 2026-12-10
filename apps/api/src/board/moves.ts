@@ -1,6 +1,7 @@
 import type { TaskState } from '@superpipeline/contract';
 import { cardRepositoriesEntryRefusal } from './checkpoint-policy-admin';
 import { cardRepositoriesOf } from './checkpoint-selection';
+import { upstreamHandoffJson } from './incoming-handoff';
 import type { JsonValue } from '../json';
 import { notifyAttentionPending, waitChangedError } from './attention';
 import type { BoardContext } from './context';
@@ -56,7 +57,8 @@ export async function moveCard(deps: MovesDeps, cardId: string, toStageKey: stri
   }
   const card = deps.getCard(cardId);
   if (!card) return { ok: false, code: 'CARD_NOT_FOUND', message: `card not found: ${cardId}` };
-  const target = deps.stages().find((s) => s.key === toStageKey);
+  const stages = deps.stages();
+  const target = stages.find((s) => s.key === toStageKey);
   if (!target) return { ok: false, code: 'UNKNOWN_STAGE', message: `unknown stage: ${toStageKey}` };
   if (target.key === card.currentStageKey) return { ok: true, value: card };
   // A card whose repositories do not fit the target's allowlist is refused before anything moves.
@@ -130,9 +132,11 @@ export async function moveCard(deps: MovesDeps, cardId: string, toStageKey: stri
     await deps.scheduleReclaim();
     return { ok: true, value: resolved };
   }
+  // The stage is entered afresh, so it is handed what a normal advance would have handed it: the
+  // latest settled work upstream of it, never its own superseded output (incoming-handoff.ts).
   deps.sql.exec(
     `UPDATE cards SET current_stage_key = ?, state = 'submitted', delegate_agent_id = NULL, current_run_id = NULL,
-            failure_count = 0, auto_returns = 0, updated_at = ?, queued_by = COALESCE(?, queued_by),
+            failure_count = 0, auto_returns = 0, handoff_json = ?, updated_at = ?, queued_by = COALESCE(?, queued_by),
             -- Moves WITH the pair, never apart. A human re-queueing an agent-queued card
             -- becomes its queuer, and leaving the agent id standing would make the card read
             -- "queued by <some agent>" about a dispatch the operator personally authorised.
@@ -143,6 +147,7 @@ export async function moveCard(deps: MovesDeps, cardId: string, toStageKey: stri
             queued_grant = CASE WHEN ? IS NULL THEN queued_grant ELSE ? END,
             queued_grant_owner = CASE WHEN ? IS NULL THEN queued_grant_owner ELSE ? END WHERE id = ?`,
     target.key,
+    upstreamHandoffJson(deps.sql, stages, cardId, target.key),
     now,
     actorUserId ?? null,
     actorUserId ?? null,
