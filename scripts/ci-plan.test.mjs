@@ -70,3 +70,28 @@ void test('UI, CSS, browser readiness and matrix changes retain the full suite',
     assert.equal(p.docs, true); assert.equal(p.landing, true); assert.equal(p.matrix.include.length, 6);
   }
 });
+
+void test('a changelog-only pull request selects only docs checks', () => {
+  for (const paths of [['CHANGELOG.md'], ['CHANGELOG.md', 'docs/a.md'], ['CHANGELOG.md', 'README.md']]) {
+    const p = plan(paths, { event: 'pull_request' });
+    assert.deepEqual(
+      { app: p.app, docs: p.docs, landing: p.landing, extended: p.extended, full: p.full },
+      { app: false, docs: true, landing: false, extended: false, full: false },
+    );
+  }
+});
+void test('a changelog-only push to main keeps the full suite, which builds the release artifact', () => {
+  for (const event of ['push', undefined]) {
+    const p = plan(['CHANGELOG.md'], { event });
+    assert.equal(p.app, true); assert.equal(p.full, true); assert.equal(p.matrix.include.length, 6);
+  }
+});
+void test('a pull request with the changelog and anything else keeps the full suite', () => {
+  for (const paths of [['CHANGELOG.md', 'apps/api/src/a.ts'], ['CHANGELOG.md', 'landing/src/pages/index.astro'], ['apps/web/CHANGELOG.md']]) {
+    const p = plan(paths, { event: 'pull_request' });
+    assert.equal(p.app, true); assert.equal(p.full, true);
+  }
+});
+void test('scheduled and dispatched runs stay full even for the changelog', () => {
+  assert.equal(plan(['CHANGELOG.md'], { full: true, event: 'pull_request' }).full, true);
+});
