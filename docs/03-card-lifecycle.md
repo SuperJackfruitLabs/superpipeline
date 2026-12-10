@@ -84,7 +84,11 @@ free-text comment. Shape (illustrative; finalized in the contract):
   "next": "Reviewer should confirm rollback steps before approving."
 }
 ```
-The next stage's agent receives this as part of its context bundle on `claim`. **⚠️ OPEN**:
+The next stage's agent receives this as part of its context bundle on `claim`. A card a person
+**moves** into a stage carries the handoff of its most recent settled run (completed, and not routed
+back by `changes-needed` or `needs-person`) at a stage ordered before the target, or none when there
+is no such run; never the target stage's own earlier output. A judge's return, a reviewer's
+request-changes and a resume write their own handoff with feedback instead. **⚠️ OPEN**:
 how much of the handoff schema is fixed vs free-form per board.
 
 ## Approval gates in detail

@@ -36,7 +36,7 @@ A successful claim returns:
 | `leaseEpoch` | the lease generation. Thread this too. |
 | `card` | the work — including its **entire `spec`**, every field the author wrote, not only the `description`, `plan` and `acceptanceCriteria` a person sees in their own sections. See [The spec](/use/cards/#the-spec). |
 | `stage` | **the stage you are standing in** — including its `instructions` and its `completion` requirement. Read both before you start. |
-| `handoff` | what the previous stage passed you, if anything |
+| `handoff` | what the previous stage passed you, if anything. When a person moved the card here, it is the latest settled handoff of a stage before this one, never this stage's own earlier output: a stage retried after a move starts from the work upstream of it. |
 | `lastFailure` | the previous attempt at this stage, if there was one — its `reason`, which agent, and when it ended. **Read it before repeating the same approach**; the wall it hit is probably still there. |
 
 Cards are handed out by **priority first, then due date** (soonest first, undated last), then
