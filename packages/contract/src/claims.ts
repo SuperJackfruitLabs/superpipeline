@@ -32,6 +32,12 @@ import { z } from 'zod';
  *   placement service can choose who takes it (claim only). Like `card_reserved`, it is the reason
  *   only when nothing else was claimable. The eligibility read does not count it against anyone: it
  *   reports the window's end as `placementWindowUntil` instead.
+ * - `access_denied` — the workspace does not let the claimant propose on a repository the card
+ *   writes to (a bench stage, with workspace access on). On a claim the card is also parked for a
+ *   person, with words naming the agent and each refused repository.
+ * - `access_unavailable` — the board could not get that answer: the workspace did not answer, or
+ *   this deployment's workspace access is misconfigured. The card is left ready; a later claim asks
+ *   again.
  */
 export const ClaimReason = z.enum([
   'board_not_initialized',
@@ -45,6 +51,8 @@ export const ClaimReason = z.enum([
   'stage_not_agent_claimable',
   'card_reserved',
   'placement_window',
+  'access_denied',
+  'access_unavailable',
 ]);
 export type ClaimReason = z.infer<typeof ClaimReason>;
 
