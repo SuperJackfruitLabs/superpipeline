@@ -123,6 +123,34 @@ queued and nothing is sent.
   (workspace admin or owner) queues one report per existing run on that board. It is safe to
   re-run, and it revives parked reports.
 
+### Workspace access to repositories (`REPO_ACCESS`)
+
+A bench stage's repository list says where each repository lives. With `REPO_ACCESS` on, the
+workspace also decides whether the agent that claims a card may propose on each repository the card
+writes to: the claim asks the Organization plane's `POST /api/access/decide` for the claiming
+agent's workspace principal, and both the list and the workspace must allow. Ordinary cards are
+never asked about.
+
+| `REPO_ACCESS` | what a bench claim does |
+|---|---|
+| `off` (also unset or empty; the default) | asks nothing; the stage's list decides, as before |
+| `shadow` | asks, logs anything short of an allow as `repo_access_shadow`, and claims anyway |
+| `enforce` | a refusal, or an agent linked to no workspace principal, parks the card for a person (`access_denied`); a question the workspace does not answer within 3 s refuses the claim and leaves the card ready (`access_unavailable`) |
+
+An answer is reused for a minute, and one up to 15 minutes old stands in while the workspace cannot
+be reached. `enforce` (or any other value, such as `on`) without the plane on or without the
+credential refuses every bench claim `access_unavailable`; ordinary cards are still claimed.
+
+Turn it on in this order:
+
+1. The Organization plane is on (the four `ORG_PLANE_*` vars, below).
+2. Mint a plane service credential whose grant carries scope `policy:decide` and set it with
+   `wrangler secret put ACCESS_DECIDE_CREDENTIAL`. It is sent as a bearer and never logged.
+3. Set `"REPO_ACCESS": "shadow"` in `vars` and deploy.
+4. Read the workspace's decision log for the agents that claim bench cards; grant what is missing,
+   until nothing you expect to run is refused.
+5. Set `"REPO_ACCESS": "enforce"` and deploy. Back to `"off"` is the rollback.
+
 ## Switching to the Organization plane (P4)
 
 Until this runs, the four `ORG_PLANE_*` vars are absent and the Worker behaves exactly as before:
@@ -246,6 +274,8 @@ The Worker reads these (`apps/api/src/env.ts`). Plain vars live in `apps/api/wra
 | `ORG_PLANE_ISSUER`, `ORG_PLANE_JWKS_URL`, `ORG_PLANE_AUDIENCE`, `ORG_PLANE_URL` | var | the Organization plane; `ORG_PLANE_ISSUER` is the switch (see below) |
 | `SUPERLIBRARY_AUDIENCE`, `PLANE_LIBRARY_LINKED` | var | Superlibrary previews (see below) |
 | `ENFORCE_CONTROL_PAIR` | var | `"true"`: a card is claimable only by an agent its recorded dispatch grant permits. Populate grants first: with it on and none recorded, every card parks |
+| `REPO_ACCESS` | var | `off`, `shadow` or `enforce`: whether a bench claim asks the workspace if the agent may propose on the card's repositories (see above). `off` by default |
+| `ACCESS_DECIDE_CREDENTIAL` | secret | the plane service credential (scope `policy:decide`) those questions are asked with |
 | `SUPERWITNESS_URL`, `SUPERWITNESS_REPORTER_CREDENTIAL`, `SUPERWITNESS_REPORT_STAGE` | var, secret, var | run reporting to SuperWitness (see below) |
 | `RELAY_URL`, `RELAY_TOKEN` | var, secret | the suite's event relay; both set publishes the board-chat events and `card.ready` to it |
 | `DEV_AUTH` | var | `"true"` accepts the dev `X-Tenant-Id` / `X-Agent-Id` headers. Local and tests only, never production |

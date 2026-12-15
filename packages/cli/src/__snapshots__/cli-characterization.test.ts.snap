@@ -293,7 +293,7 @@ exports[`supi commands against a fake API, pinned > supi 012 skill 1`] = `
   "exit": 0,
   "requests": [],
   "stderr": "",
-  "stdout": "sha256 2f281414e9a593882e1b34d6a435c4c5e2e59309075f6a44bc965ca71b2121cc (10494 chars)",
+  "stdout": "sha256 51b9d8892c94592de3907f42998eb660cc7cb1a16cda19e19028da3b10469565 (11015 chars)",
 }
 `;
 

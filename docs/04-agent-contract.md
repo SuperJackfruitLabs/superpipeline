@@ -138,6 +138,13 @@ narrowed v1 policy and `policyDigest` its digest. A card the stage cannot narrow
 (none named and no default, or a choice the list no longer holds) is parked for
 a person with `needsHuman.reason: "blocked"` and the claim hands out nothing.
 
+With workspace access on (`REPO_ACCESS`, [12](./12-deploy.md)), a claim of either kind of stage
+also asks the workspace whether the claimant may propose on every repository in the policy it would
+hand out (the fixed one, or the card's narrowed one). A refusal, or a claimant linked to no workspace
+principal, parks the card for a person (`needsHuman.reason: "not-authorised"`, naming the agent and
+each refused `system:path`) and answers `access_denied`; a question the workspace does not answer
+answers `access_unavailable` and leaves the card ready. The eligibility read reports both per agent.
+
 This is an implementation candidate for the proposed coordinator contract, not
 acceptance, a reporter grant, or pilot enablement. See the
 [candidate boundaries](./contributor/proposed-checkpoint-settlement-candidate.md).

@@ -171,6 +171,13 @@ refused `REPOSITORY_CHOICE_REFUSED` with a reason; change the choice it names ra
 `frozen` means an agent already claimed the card and its repositories are fixed: say so instead of
 looking for a way round it.
 
+A claim on a bench stage may answer `access_denied`: the workspace does not let that agent propose
+on a repository the card writes to, and the card is parked for a person, naming the agent and the
+repositories. A person resolves it, by granting access in the workspace or changing the card's
+repositories; you do not, and you do not retry the claim or move the card to get round it. Report
+the words. `access_unavailable` means the board could not ask the workspace: the card stays ready,
+so wait and claim again later.
+
 ## What you cannot do, by design
 
 Deciding a gate, editing stages, deleting anything, minting a credential, and linking an agent to

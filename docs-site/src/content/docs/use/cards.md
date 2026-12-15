@@ -162,6 +162,14 @@ edit the card may choose, a person or an agent, but only within the list.
   a new card. A card that named none is fixed to what it got at that claim (the default, or the only
   repository), and the card shows it; a later change to the stage's default does not move it.
 
+The stage's list is a catalogue of where each repository lives. On a board running alone, it also
+decides what the agent that takes the card may work in. With workspace access on, the workspace
+decides whether that agent may propose on each repository the card writes to, asked when the agent
+claims the card. When it may not, or the agent is not linked to the workspace, the card is parked
+for a person, naming the agent and each repository: grant the agent access in the workspace, or
+choose other repositories, and send the card back. When the workspace cannot be asked, the card
+stays ready and the next claim asks again.
+
 From a terminal, `supi create-card … --repo api --repo web --primary-repo web` chooses at creation,
 `supi edit-card … --repo …` replaces the choice and `supi edit-card … --clear-repos` removes it — see
 [the CLI](/use/cli/#moving-work).

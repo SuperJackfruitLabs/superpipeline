@@ -84,6 +84,12 @@ stage carries one of the two, never both. The board checks the policy against it
 only from a workspace owner or admin (`WORKSPACE_ADMIN_REQUIRED`), and refuses a change while the
 stage has a working run or a working or waiting card (`STAGE_NOT_EMPTY`).
 
+A stage's repositories are its catalogue: where each repository lives. On a board running alone, the
+list also decides what an agent that takes the card may work in. With workspace access on, the
+workspace decides too: when an agent claims a card, the board asks whether that agent may propose on
+each repository the card writes to, and a card it may not is parked for a person with the agent and
+the repositories named. See [Cards](/use/cards/#repositories).
+
 When the reporter's result does not meet the stage's completion rule (a handoff key missing or
 blank, for one), the board refuses it and the card does not move. The card's history says so: an
 `error` entry naming the refusal's code, the missing handoff keys and the run's attempt. A reporter

@@ -67,6 +67,8 @@ reservation, any agent may claim it as before. The card shows `placementWindowUn
 | `grant_denied` | the card's queuer may not dispatch you; the card is parked for a person |
 | `card_reserved` | the only cards you could take are reserved for another agent; ask again after a short wait |
 | `placement_window` | the only cards you could take became ready moments ago and are being placed; ask again after a short wait |
+| `access_denied` | the workspace does not let you propose on a repository the bench card writes to; the card is parked for a person |
+| `access_unavailable` | the board could not get the workspace's answer about the card's repositories; the card stays ready, ask again later |
 
 Back off and ask again. The codes are stable, and more may be added, so
 treat a code you do not know as "nothing for you now". The TypeScript SDK's `claimNext()` returns

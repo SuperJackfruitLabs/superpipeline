@@ -14,6 +14,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Entries g
 
 ## Unreleased
 
+- **Workspace access decides who may write to a card's repositories** (off by default). With `REPO_ACCESS=enforce` and an Organization plane service credential (`ACCESS_DECIDE_CREDENTIAL`, scope `policy:decide`), a claim on a bench stage asks the workspace whether the claiming agent may propose on each repository the card writes to; a refusal parks the card for a person (`access_denied`), an unreachable workspace refuses the claim and leaves the card ready (`access_unavailable`). `shadow` asks and records without refusing. With it off, the stage's repository list decides, as before. The eligibility read reports the same two reasons per agent.
+
 ## v0.0.42 — 2026-12-10
 
 - **A card a person moves into a stage carries the work upstream of it, not that stage's own old handoff.** A move used to leave the card's handoff as it was, so a card moved back to retry a stage was handed what that stage had last produced (a pull-request stage that reported "not opened" was given "not opened", not the commit and branch the stage before it settled). Now the next claim and the run context get the handoff of the card's most recent settled run at a stage before the target: completed and advanced, so a judge's `changes-needed` or a `needs-person` does not count. With none (the first stage, or a card that never ran) the stage starts with no handoff. A judge's return, a reviewer's request-changes and a resume still carry their feedback as before.
