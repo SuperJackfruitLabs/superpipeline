@@ -11,7 +11,7 @@ import { canonicalCardRepositories, hasCheckpointPolicy } from './checkpoint-pol
 import { cardRepositoriesOf, narrowCheckpointPolicy, narrowingWords, stageCardPolicy } from './checkpoint-selection';
 import { grantPermitsAgent, isControlPairEnforced } from '../auth/grant-match';
 import { repoAccessMode } from '../access/repo-access';
-import { claimAccess } from './claim-access';
+import { claimAccess, eligibilityAccess } from './claim-access';
 import { newId } from '../ids';
 import { RELAY_CONFIG_ID } from '../push/relay';
 import { queueEvent, type PushTarget } from './push';
@@ -521,14 +521,16 @@ export async function cardEligibility(
   const stage = deps.stages().find((s) => s.key === stageKey);
   if (!stage || !isAgentClaimable(stage)) reasons.push('stage_not_agent_claimable');
   const holdMs = deps.nowMs();
-  const policy = stage ? claimPolicyOf(stage, row).policy : undefined;
+  // The workspace is asked only with access on, and only about candidates the stage would take.
+  const policy = stage && repoAccessMode(deps.env).kind !== 'off' ? claimPolicyOf(stage, row).policy : undefined;
+  const judged = input.agents.map((who) => ({ who, mine: claimantRefusals(deps, who, stageKey) as ClaimReason[] }));
+  const access = await eligibilityAccess(deps.env, judged.filter((j) => j.mine.length === 0).map((j) => j.who), policy, holdMs);
   const agents: CardEligibility['agents'] = [];
-  for (const who of input.agents) {
-    const mine: ClaimReason[] = claimantRefusals(deps, who, stageKey);
+  for (const { who, mine } of judged) {
     if (await grantRefused(deps, who, row)) mine.push('grant_denied');
-    const access = await claimAccess(deps.env, who, policy, holdMs);
-    if (access.kind === 'denied') mine.push('access_denied');
-    if (access.kind === 'unavailable') mine.push('access_unavailable');
+    const verdict = access.get(who.agentId);
+    if (verdict?.kind === 'denied') mine.push('access_denied');
+    if (verdict?.kind === 'unavailable') mine.push('access_unavailable');
     if (isLiveHold(row, holdMs) && row.reserved_for !== who.agentId) mine.push('card_reserved');
     agents.push({ agentId: who.agentId, name: who.name, principalId: who.principalId, eligible: reasons.length === 0 && mine.length === 0, reasons: mine });
   }

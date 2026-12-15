@@ -24,6 +24,7 @@ const UNANSWERED: Record<Unanswered, string> = {
   unreachable: 'the workspace could not be reached',
   refused: 'the workspace refused this board\'s credential',
   invalid_response: 'the workspace gave an answer this board cannot read',
+  internal: 'the board could not put the question to the workspace',
 };
 
 const named = (t: RepoTarget) => `${t.system}:${t.path}`;
@@ -60,4 +61,28 @@ export async function claimAccess(
   const reasons = [...new Set(refused.flatMap((v) => v.reasons))];
   if (mode.kind === 'shadow') return shadow(refused.map(named), reasons);
   return { kind: 'denied', words: `${who.agentId} may not propose on ${refused.map(named).join(', ')} in this workspace (${reasons.join(', ') || 'no reason given'})` };
+}
+
+/**
+ * The workspace's answer for each candidate of one eligibility read, by agent id. One question per
+ * distinct principal: the first is asked alone, the rest together, so a workspace that is down costs
+ * one wait (after it, the client does not ask again for a few seconds and the rest answer at once).
+ */
+export async function eligibilityAccess(
+  env: ClaimsDeps['env'], candidates: Array<{ agentId: string; principalId: string | null }>, policy: CheckpointPolicy | undefined, nowMs: number,
+): Promise<Map<string, ClaimAccess>> {
+  const out = new Map<string, ClaimAccess>();
+  if (policy === undefined || candidates.length === 0) return out;
+  const byPrincipal = new Map<string | null, Promise<ClaimAccess>>();
+  // The first that will actually be asked (a candidate with no principal never is) goes alone.
+  const first = candidates.find((who) => who.principalId !== null) ?? candidates[0];
+  if (first) byPrincipal.set(first.principalId, Promise.resolve(await claimAccess(env, first, policy, nowMs)));
+  for (const who of candidates)
+    if (!byPrincipal.has(who.principalId)) byPrincipal.set(who.principalId, claimAccess(env, who, policy, nowMs));
+  const answers = await Promise.all(candidates.map((who) => byPrincipal.get(who.principalId) ?? claimAccess(env, who, policy, nowMs)));
+  for (const [i, who] of candidates.entries()) {
+    const answer = answers[i];
+    if (answer) out.set(who.agentId, answer);
+  }
+  return out;
 }

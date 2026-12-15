@@ -9,14 +9,16 @@
  * refused claim, never an allowed one.
  *
  * Answers are cached per isolate for a minute, allow and deny alike, and an answer up to fifteen
- * minutes old stands in when the workspace cannot be reached. The credential is sent as a bearer
- * and appears in no answer, error or log line.
+ * minutes old stands in when the workspace cannot be reached (a timeout or an outage), never when it
+ * refuses this board or answers in a way the board cannot read. After an outage the workspace is
+ * not asked again for five seconds, so successive claims do not each wait out the timeout. The
+ * credential is sent as a bearer and appears in no answer, error or log line.
  */
 import type { Env } from '../env';
 import { orgPlaneMode } from '../auth/org-plane';
 import { logWarn } from '../log';
 
-export const REPO_ACCESS_LIMITS = { timeoutMs: 3000, freshMs: 60_000, staleMaxMs: 900_000, maxTargets: 32 } as const;
+export const REPO_ACCESS_LIMITS = { timeoutMs: 3000, freshMs: 60_000, staleMaxMs: 900_000, maxTargets: 32, outageMs: 5000 } as const;
 
 export type RepoAccessMode =
   | { kind: 'off' }
@@ -42,8 +44,11 @@ export type RepoTarget = { system: 'forge' | 'github'; path: string };
 export type RepoVerdict = RepoTarget & { allow: boolean; reasons: string[]; decisionId: string | null };
 export type RepoAccessAnswer =
   | { ok: true; verdicts: RepoVerdict[]; stale: boolean }
-  | { ok: false; error: 'timeout' | 'unreachable' | 'refused' | 'invalid_response' };
+  // `internal`: the board could not put the question (more than 32 repositories, or a lost answer).
+  | { ok: false; error: 'timeout' | 'unreachable' | 'refused' | 'invalid_response' | 'internal' };
 type RepoAccessError = Extract<RepoAccessAnswer, { ok: false }>['error'];
+type Outage = Extract<RepoAccessError, 'timeout' | 'unreachable'>;
+const isOutage = (e: RepoAccessError): e is Outage => e === 'timeout' || e === 'unreachable';
 
 /** Request and answer of `decideAccess` (treaty plane API), only the part this client reads. */
 interface AccessDecideRequest { subject: string; verb: 'propose'; resources: RepoTarget[] }
@@ -51,10 +56,13 @@ interface AccessDecision { system: string; path: string; allow: boolean; reasons
 
 type Cached = { allow: boolean; reasons: string[]; decisionId: string | null; atMs: number };
 const cache = new Map<string, Cached>();
+/** The last outage per workspace URL: until `untilMs`, a question that needs asking is not asked. */
+const outages = new Map<string, { error: Outage; untilMs: number }>();
 const keyOf = (subject: string, t: { system: string; path: string }) => JSON.stringify([subject, t.system, t.path, 'propose']);
 
 export function clearRepoAccessCacheForTests(): void {
   cache.clear();
+  outages.clear();
 }
 
 const DECISION_ID = /^pdc_[0-9a-f]{20}$/;
@@ -86,7 +94,7 @@ function parseDecisions(body: unknown, sent: RepoTarget[]): AccessDecision[] | n
 /** One `decideAccess` request, bounded by the timeout even when the fetcher ignores its signal. */
 async function ask(
   mode: Extract<RepoAccessMode, { url: string }>, request: AccessDecideRequest, fetchImpl: typeof fetch,
-): Promise<{ ok: true; decisions: AccessDecision[] } | { ok: false; error: RepoAccessError; status?: number }> {
+): Promise<{ ok: true; decisions: AccessDecision[] } | { ok: false; error: Exclude<RepoAccessError, 'internal'>; status?: number }> {
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timedOut = new Promise<'timeout'>((resolve) => {
@@ -136,27 +144,44 @@ export async function decideRepoAccess(
     seen.add(key);
     missing.push({ system: t.system, path: t.path });
   }
-  // A stage holds at most 32 repositories (checkpoint-selection MAX_REPOSITORIES); more is a bug.
-  if (missing.length > REPO_ACCESS_LIMITS.maxTargets) throw new Error('REPO_ACCESS_TOO_MANY_TARGETS');
+  // A stage holds at most 32 repositories (checkpoint-selection MAX_REPOSITORIES); more is never asked.
+  if (missing.length > REPO_ACCESS_LIMITS.maxTargets) {
+    logWarn('repo_access_unanswered', { error: 'internal', status: null, resources: missing.length });
+    return { ok: false, error: 'internal' };
+  }
   let stale = false;
   if (missing.length > 0) {
-    const asked = await ask(mode, { subject, verb: 'propose', resources: missing }, fetchImpl);
+    const down = outages.get(mode.url);
+    const suppressed = down !== undefined && nowMs < down.untilMs ? down.error : null;
+    const asked = suppressed !== null
+      ? { ok: false as const, error: suppressed, status: undefined }
+      : await ask(mode, { subject, verb: 'propose', resources: missing }, fetchImpl);
     if (asked.ok) {
+      outages.delete(mode.url);
       for (const d of asked.decisions)
         cache.set(keyOf(subject, d), { allow: d.allow, reasons: d.reasons, decisionId: d.decisionId, atMs: nowMs });
       prune(nowMs);
     } else {
-      logWarn('repo_access_unanswered', { error: asked.error, status: asked.status ?? null, resources: missing.length });
+      if (suppressed === null) {
+        logWarn('repo_access_unanswered', { error: asked.error, status: asked.status ?? null, resources: missing.length });
+        if (isOutage(asked.error)) outages.set(mode.url, { error: asked.error, untilMs: nowMs + REPO_ACCESS_LIMITS.outageMs });
+      }
+      // Only an outage lets an older answer stand in: a refusal of this board's credential, or an
+      // answer the board cannot read, is never papered over with what the workspace said before.
       const usable = (c: Cached | undefined) => c !== undefined && nowMs - c.atMs < REPO_ACCESS_LIMITS.staleMaxMs;
-      if (!targets.every((t) => usable(cache.get(keyOf(subject, t))))) return { ok: false, error: asked.error };
+      if (!isOutage(asked.error) || !targets.every((t) => usable(cache.get(keyOf(subject, t))))) return { ok: false, error: asked.error };
       stale = true;
     }
   }
-  const verdicts = targets.map((t): RepoVerdict => {
+  const verdicts: RepoVerdict[] = [];
+  for (const t of targets) {
     const c = cache.get(keyOf(subject, t));
-    if (!c) throw new Error('REPO_ACCESS_CACHE_MISS');
-    return { system: t.system, path: t.path, allow: c.allow, reasons: [...c.reasons], decisionId: c.decisionId };
-  });
+    if (!c) {
+      logWarn('repo_access_unanswered', { error: 'internal', status: null, resources: targets.length });
+      return { ok: false, error: 'internal' };
+    }
+    verdicts.push({ system: t.system, path: t.path, allow: c.allow, reasons: [...c.reasons], decisionId: c.decisionId });
+  }
   return { ok: true, verdicts, stale };
 }
 

@@ -5,7 +5,7 @@
 import { env } from 'cloudflare:test';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { REPO_ACCESS_LIMITS } from '../src/access/repo-access';
-import { claimAccess } from '../src/board/claim-access';
+import { claimAccess, eligibilityAccess } from '../src/board/claim-access';
 import type { CheckpointPolicy } from '../src/board/checkpoint-proposal';
 import { allowExcept, down, hangs, withAccounts } from './helpers/repo-access';
 
@@ -26,6 +26,9 @@ const POLICY: CheckpointPolicy = {
   executors: [{ agentId: AGENT, stationId: 'station_pilot01' }],
 };
 const who = { agentId: AGENT, principalId: PRINCIPAL };
+const MANY: CheckpointPolicy = {
+  ...POLICY, repositories: Array.from({ length: 33 }, (_, i) => ({ name: `r${i}`, provider: 'forge' as const, repository: `acme/r${i}` })),
+};
 const e = () => env;
 
 afterEach(() => vi.useRealTimers());
@@ -104,6 +107,25 @@ describe('claimAccess', () => {
     expect(await claimAccess(e(), who, POLICY, T0)).toEqual({ kind: 'unavailable', why: 'the workspace could not be reached' });
   }));
 
+  it('enforce, the workspace refuses this board (423): unavailable', () => withAccounts('enforce', async (fake) => {
+    fake.answer = () => new Response(null, { status: 423 });
+    expect(await claimAccess(e(), who, POLICY, T0)).toEqual({ kind: 'unavailable', why: 'the workspace refused this board\'s credential' });
+  }));
+
+  it('enforce, a policy of more than 32 repositories: unavailable, nothing sent', () => withAccounts('enforce', async (fake) => {
+    expect(await claimAccess(e(), who, MANY, T0)).toEqual({ kind: 'unavailable', why: 'the board could not put the question to the workspace' });
+    expect(fake.urls).toEqual([]);
+  }));
+
+  it('shadow, a policy of more than 32 repositories: allowed, logged', () => withAccounts('shadow', async (fake) => {
+    let verdict: unknown;
+    const lines = await shadowLines(async () => { verdict = await claimAccess(e(), who, MANY, T0); });
+    expect(verdict).toEqual({ kind: 'allowed' });
+    expect(lines).toHaveLength(1);
+    expect(lines[0]?.[1]).toMatchObject({ reasons: ['internal'] });
+    expect(fake.urls).toEqual([]);
+  }));
+
   // An answer that does not answer the question asked is no answer: fail closed, never allow.
   it('enforce, fewer decisions than repositories asked: unavailable', () => withAccounts('enforce', async (fake) => {
     fake.answer = (q) => Response.json({
@@ -160,6 +182,40 @@ describe('claimAccess', () => {
     expect(lines).toEqual([['repo_access_shadow', {
       agentId: AGENT, principalId: null, refused: ['forge:acme/api', 'github:acme/web'], reasons: ['no-principal'],
     }]]);
+    expect(fake.urls).toEqual([]);
+  }));
+});
+
+describe('eligibilityAccess', () => {
+  const candidates = [
+    { agentId: 'agt_none', principalId: null },
+    { agentId: 'agt_a', principalId: 'prn_0123456789abcdef0a01' },
+    { agentId: 'agt_a2', principalId: 'prn_0123456789abcdef0a01' },
+    { agentId: 'agt_b', principalId: 'prn_0123456789abcdef0b02' },
+    { agentId: 'agt_c', principalId: 'prn_0123456789abcdef0c03' },
+  ];
+
+  it('one question per principal, none for the unlinked, each agent its own verdict', () => withAccounts('enforce', async (fake) => {
+    fake.answer = (q, signal) => (q.subject === 'prn_0123456789abcdef0b02' ? allowExcept(['forge:acme/api']) : allowExcept())(q, signal);
+    const got = await eligibilityAccess(e(), candidates, POLICY, T0);
+    expect(Object.fromEntries([...got].map(([id, v]) => [id, v.kind]))).toEqual({
+      agt_none: 'denied', agt_a: 'allowed', agt_a2: 'allowed', agt_b: 'denied', agt_c: 'allowed',
+    });
+    expect(fake.questions.map((q) => q.subject).toSorted()).toEqual(['prn_0123456789abcdef0a01', 'prn_0123456789abcdef0b02', 'prn_0123456789abcdef0c03']);
+  }));
+
+  it('a workspace that never answers costs one wait and one question, not one per candidate', () => withAccounts('enforce', async (fake) => {
+    vi.useFakeTimers();
+    fake.answer = hangs;
+    const pending = eligibilityAccess(e(), candidates, POLICY, T0);
+    await vi.advanceTimersByTimeAsync(REPO_ACCESS_LIMITS.timeoutMs);
+    const got = await pending;
+    expect(fake.questions).toHaveLength(1);
+    expect([...got.values()].map((v) => v.kind)).toEqual(['denied', 'unavailable', 'unavailable', 'unavailable', 'unavailable']);
+  }));
+
+  it('no policy (or access off): nothing asked, no verdicts', () => withAccounts('enforce', async (fake) => {
+    expect((await eligibilityAccess(e(), candidates, undefined, T0)).size).toBe(0);
     expect(fake.urls).toEqual([]);
   }));
 });

@@ -5,7 +5,7 @@
  */
 import { initPrivateCheckpointBoard } from './helpers/checkpoint-policy';
 import { env, runInDurableObject } from 'cloudflare:test';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { BoardDO, type StageDef } from '../src/board/board-do';
 import type { BoardContext } from '../src/board/context';
 import { parseCheckpointPolicy } from '../src/board/checkpoint-proposal';
@@ -77,7 +77,7 @@ describe.each(KINDS)('enforce on $name', ({ stage, card, asked, refuse }) => {
     })));
 
   it('the workspace never answers: access_unavailable, the card untouched, and a later claim succeeds', () => withAccounts('enforce', (fake) =>
-    fixture([stage, ship], card, async ({ board, state, cardId }) => {
+    fixture([stage, ship], card, async ({ board, state, cardId, context }) => {
       fake.answer = hangs;
       const before = state.storage.sql.exec('SELECT * FROM cards WHERE id = ?', cardId).one();
       expect(await board.claim(claimant)).toEqual({ claimed: false, reason: 'access_unavailable' });
@@ -85,8 +85,17 @@ describe.each(KINDS)('enforce on $name', ({ stage, card, asked, refuse }) => {
       expect(stateOf(state, cardId)).toBe('submitted');
       expect(runs(state)).toEqual([]);
       expect(blocked(state)).toEqual([]);
+      // After an outage the workspace is not asked again for 5 s: inside it, refused at once.
       fake.answer = allowExcept();
-      expect(await board.claim(claimant)).toMatchObject({ claimed: true });
+      const t = Date.now();
+      const clock = vi.spyOn(context, 'nowMs').mockReturnValue(t + 1_000);
+      try {
+        expect(await board.claim(claimant)).toEqual({ claimed: false, reason: 'access_unavailable' });
+        expect(fake.questions).toHaveLength(1);
+        clock.mockReturnValue(t + 6_000);
+        expect(await board.claim(claimant)).toMatchObject({ claimed: true });
+        expect(fake.questions).toHaveLength(2);
+      } finally { clock.mockRestore(); }
     })), 20_000);
 
   it('shadow, refused: claimed', () => withAccounts('shadow', (fake) =>
@@ -164,5 +173,80 @@ describe('eligibility under enforce', () => {
       const read = await board.cardEligibility({ cardId, agents: [candidate(AGENT, PRINCIPAL)] });
       if (!read.ok) throw new Error(read.message);
       expect(read.value.agents[0]?.reasons).toEqual(['access_unavailable']);
+    })));
+});
+
+/** Claim card one with the workspace allowing (cached), then card two 14 minutes later as `later` answers. */
+async function fourteenMinutesLater(later: Answer): Promise<{ second: unknown; questions: number }> {
+  let out = { second: undefined as unknown, questions: 0 };
+  await withAccounts('enforce', (fake) => fixture([choosing, ship], TWO, async ({ board, context }) => {
+    const made = await board.createCard({ title: 'Second', ownerUserId: 'usr_a', stageKey: 'build', repositories: TWO });
+    if (!made.ok) throw new Error(made.message);
+    const busy = { ...claimant, maxConcurrency: 2 };
+    const t = Date.now();
+    const clock = vi.spyOn(context, 'nowMs').mockReturnValue(t);
+    try {
+      const first = await board.claim(busy);
+      if (!first.claimed) throw new Error('the first claim should succeed');
+      fake.answer = later;
+      clock.mockReturnValue(t + 14 * 60_000);
+      out = { second: await board.claim(busy), questions: fake.questions.length };
+    } finally { clock.mockRestore(); }
+  }));
+  return out;
+}
+
+describe('an older answer under enforce', () => {
+  it('the workspace down 14 minutes after an allow: claimed on the older answer', async () => {
+    expect(await fourteenMinutesLater(() => new Response(null, { status: 503 }))).toMatchObject({ second: { claimed: true }, questions: 2 });
+  });
+  it('the workspace refusing this board (423) 14 minutes after an allow: access_unavailable', async () => {
+    expect(await fourteenMinutesLater(() => new Response(null, { status: 423 })))
+      .toEqual({ second: { claimed: false, reason: 'access_unavailable' }, questions: 2 });
+  });
+});
+
+describe('the refused repository, verbatim', () => {
+  // Review Focus 4: a repository stored in lower case against a grant in another case is sent as
+  // stored and refused visibly with its exact name, never re-cased and silently allowed.
+  const lower = parseCheckpointPolicy(encode({
+    ...vectors.stages.fixed,
+    repositories: [{ name: 'api', provider: 'forge', repository: 'superjackfruitlabs/agentpod' }, ...vectors.stages.fixed.repositories.slice(1)],
+  }));
+  it('names forge:superjackfruitlabs/agentpod in the words', () => withAccounts('enforce', (fake) =>
+    fixture([{ ...fixedStage, checkpointPolicy: lower }, ship], undefined, async ({ board, cardId }) => {
+      fake.answer = allowExcept(['forge:superjackfruitlabs/agentpod']);
+      expect(await board.claim(claimant)).toEqual({ claimed: false, reason: 'access_denied' });
+      expect(fake.questions[0]?.resources[0]).toEqual({ system: 'forge', path: 'superjackfruitlabs/agentpod' });
+      const view = await board.getCardView(cardId);
+      expect(view).toMatchObject({ ok: true, value: { needsHuman: {
+        detail: `${AGENT} may not propose on forge:superjackfruitlabs/agentpod in this workspace (no-grant)`,
+      } } });
+    })));
+});
+
+describe('eligibility, asking only whom it must', () => {
+  it('the workspace down: one question for three linked candidates; a capability refusal is not asked about', () => withAccounts('enforce', (fake) =>
+    fixture([choosing, ship], TWO, async ({ board, cardId }) => {
+      fake.answer = () => new Response(null, { status: 503 });
+      const read = await board.cardEligibility({ cardId, agents: [
+        { ...candidate('agt_wrong', 'prn_0123456789abcdef0d04'), capabilities: ['ops'] },
+        candidate(AGENT, PRINCIPAL), candidate('agt_other', OTHER), candidate('agt_third', 'prn_0123456789abcdef0c03'),
+      ] });
+      if (!read.ok) throw new Error(read.message);
+      expect(read.value.agents.map((a) => [a.agentId, a.reasons])).toEqual([
+        ['agt_wrong', ['capability_mismatch']],
+        [AGENT, ['access_unavailable']], ['agt_other', ['access_unavailable']], ['agt_third', ['access_unavailable']],
+      ]);
+      expect(fake.questions).toHaveLength(1);
+      expect(fake.questions[0]?.subject).toBe(PRINCIPAL);
+    })));
+
+  it('off: nothing asked, no access reason', () => withAccounts('off', (fake) =>
+    fixture([choosing, ship], TWO, async ({ board, cardId }) => {
+      const read = await board.cardEligibility({ cardId, agents: [candidate(AGENT, PRINCIPAL)] });
+      if (!read.ok) throw new Error(read.message);
+      expect(read.value.agents[0]?.reasons).toEqual([]);
+      expect(fake.urls).toEqual([]);
     })));
 });

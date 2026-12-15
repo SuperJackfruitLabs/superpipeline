@@ -137,6 +137,59 @@ describe('decideRepoAccess', () => {
     expect(await decideRepoAccess(ON, SUBJECT, [API, WEB], T0 + 16 * 60_000, down)).toEqual({ ok: false, error: 'unreachable' });
   });
 
+  it.each([
+    ['423 (suspended)', () => new Response(null, { status: 423 }), 'refused'],
+    ['403', () => new Response(null, { status: 403 }), 'refused'],
+    ['a decision count that does not match', () => Response.json({ policyVersion: 1, decisions: [] }), 'invalid_response'],
+  ] as const)('never lets an older answer stand in for %s', async (_name, res, error) => {
+    const { impl } = accounts();
+    await decideRepoAccess(ON, SUBJECT, [API], T0, impl);
+    expect(await decideRepoAccess(ON, SUBJECT, [API], T0 + 2 * 60_000, failing(res))).toEqual({ ok: false, error });
+  });
+
+  it('after an outage, asks nothing for 5 s (an older answer still stands in), then asks again', async () => {
+    const { impl } = accounts();
+    await decideRepoAccess(ON, SUBJECT, [API], T0, impl);
+    const down = failing(() => new Response(null, { status: 503 }));
+    const t = T0 + 2 * 60_000;
+    expect(await decideRepoAccess(ON, SUBJECT, [WEB], t, down)).toEqual({ ok: false, error: 'unreachable' });
+    expect(await decideRepoAccess(ON, 'prn_0123456789abcdef0b02', [API], t + 4_999, down)).toEqual({ ok: false, error: 'unreachable' });
+    expect(await decideRepoAccess(ON, SUBJECT, [API], t + 4_999, down)).toMatchObject({ ok: true, stale: true });
+    expect(down).toHaveBeenCalledTimes(1);
+    expect(await decideRepoAccess(ON, SUBJECT, [WEB], t + 5_000, down)).toEqual({ ok: false, error: 'unreachable' });
+    expect(down).toHaveBeenCalledTimes(2);
+    // An answer ends the outage at once.
+    const { sent, impl: back } = accounts();
+    expect(await decideRepoAccess(ON, SUBJECT, [WEB], t + 10_000, back)).toMatchObject({ ok: true, stale: false });
+    expect(sent).toHaveLength(1);
+  });
+
+  it('a timeout counts as an outage too', async () => {
+    vi.useFakeTimers();
+    const hang = vi.fn<typeof fetch>(() => new Promise<Response>(() => {}));
+    const pending = decideRepoAccess(ON, SUBJECT, [API], T0, hang);
+    await vi.advanceTimersByTimeAsync(REPO_ACCESS_LIMITS.timeoutMs);
+    expect(await pending).toEqual({ ok: false, error: 'timeout' });
+    expect(await decideRepoAccess(ON, SUBJECT, [WEB], T0 + 1_000, hang)).toEqual({ ok: false, error: 'timeout' });
+    expect(hang).toHaveBeenCalledTimes(1);
+  });
+
+  it('more than 32 repositories is never asked: internal', async () => {
+    const { sent, impl } = accounts();
+    const many = Array.from({ length: 33 }, (_, i): RepoTarget => ({ system: 'forge', path: `acme/r${i}` }));
+    expect(await decideRepoAccess(ON, SUBJECT, many, T0, impl)).toEqual({ ok: false, error: 'internal' });
+    expect(sent).toHaveLength(0);
+    expect(await decideRepoAccess(ON, SUBJECT, many.slice(0, 32), T0, impl)).toMatchObject({ ok: true });
+  });
+
+  it('an answer lost from the cache meanwhile is internal, not a throw', async () => {
+    const { impl } = accounts();
+    await decideRepoAccess(ON, SUBJECT, [API], T0, impl);
+    // The cache is emptied while WEB is being asked, so API's fresh answer is gone when read back.
+    const forgetful: typeof fetch = async (input, init) => { clearRepoAccessCacheForTests(); return impl(input, init); };
+    expect(await decideRepoAccess(ON, SUBJECT, [API, WEB], T0 + 1_000, forgetful)).toEqual({ ok: false, error: 'internal' });
+  });
+
   it('does not answer stale when one of the repositories was never asked about', async () => {
     const { impl } = accounts();
     await decideRepoAccess(ON, SUBJECT, [API], T0, impl);
