@@ -57,7 +57,7 @@ interface AccessDecision { system: string; path: string; allow: boolean; reasons
 type Cached = { allow: boolean; reasons: string[]; decisionId: string | null; atMs: number };
 const cache = new Map<string, Cached>();
 /** The last outage per workspace URL: until `untilMs`, a question that needs asking is not asked. */
-const outages = new Map<string, { error: Outage; untilMs: number }>();
+const outages = new Map<string, { untilMs: number; error: Outage }>();
 const keyOf = (subject: string, t: { system: string; path: string }) => JSON.stringify([subject, t.system, t.path, 'propose']);
 
 export function clearRepoAccessCacheForTests(): void {
@@ -146,7 +146,7 @@ export async function decideRepoAccess(
   }
   // A stage holds at most 32 repositories (checkpoint-selection MAX_REPOSITORIES); more is never asked.
   if (missing.length > REPO_ACCESS_LIMITS.maxTargets) {
-    logWarn('repo_access_unanswered', { error: 'internal', status: null, resources: missing.length });
+    logWarn('repo_access_unanswered', { resources: missing.length, error: 'internal', status: null });
     return { ok: false, error: 'internal' };
   }
   let stale = false;
@@ -163,8 +163,8 @@ export async function decideRepoAccess(
       prune(nowMs);
     } else {
       if (suppressed === null) {
-        logWarn('repo_access_unanswered', { error: asked.error, status: asked.status ?? null, resources: missing.length });
-        if (isOutage(asked.error)) outages.set(mode.url, { error: asked.error, untilMs: nowMs + REPO_ACCESS_LIMITS.outageMs });
+        logWarn('repo_access_unanswered', { resources: missing.length, error: asked.error, status: asked.status ?? null });
+        if (isOutage(asked.error)) outages.set(mode.url, { untilMs: nowMs + REPO_ACCESS_LIMITS.outageMs, error: asked.error });
       }
       // Only an outage lets an older answer stand in: a refusal of this board's credential, or an
       // answer the board cannot read, is never papered over with what the workspace said before.
@@ -177,7 +177,7 @@ export async function decideRepoAccess(
   for (const t of targets) {
     const c = cache.get(keyOf(subject, t));
     if (!c) {
-      logWarn('repo_access_unanswered', { error: 'internal', status: null, resources: targets.length });
+      logWarn('repo_access_unanswered', { resources: targets.length, error: 'internal', status: null });
       return { ok: false, error: 'internal' };
     }
     verdicts.push({ system: t.system, path: t.path, allow: c.allow, reasons: [...c.reasons], decisionId: c.decisionId });

@@ -40,8 +40,8 @@ const API_LAYERS: readonly (readonly string[])[] = [
   ['db'],
   // Who is calling: sessions, tokens, the org plane.
   ['auth'],
-  // The run-report client the board calls.
-  ['superwitness'],
+  // The clients the board calls: run reports, and the workspace's repository access decisions.
+  ['superwitness', 'access'],
   // The Board Durable Object and its stub.
   ['board'],
   // The one error body and the status each code carries.

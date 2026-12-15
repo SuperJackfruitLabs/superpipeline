@@ -10,7 +10,7 @@
 import { decideRepoAccess, repoAccessMode, type RepoAccessAnswer, type RepoTarget } from '../access/repo-access';
 import { logWarn } from '../log';
 import type { CheckpointPolicy } from './checkpoint-proposal';
-import type { ClaimsDeps } from './claims';
+import type { Env } from '../env';
 
 export type ClaimAccess =
   | { kind: 'not-asked' } // mode off, or no policy (ordinary card)
@@ -30,7 +30,7 @@ const UNANSWERED: Record<Unanswered, string> = {
 const named = (t: RepoTarget) => `${t.system}:${t.path}`;
 
 export async function claimAccess(
-  env: ClaimsDeps['env'], who: { agentId: string; principalId: string | null }, policy: CheckpointPolicy | undefined, nowMs: number,
+  env: Env, who: { agentId: string; principalId: string | null }, policy: CheckpointPolicy | undefined, nowMs: number,
 ): Promise<ClaimAccess> {
   const mode = repoAccessMode(env);
   if (mode.kind === 'off' || policy === undefined) return { kind: 'not-asked' };
@@ -69,7 +69,7 @@ export async function claimAccess(
  * one wait (after it, the client does not ask again for a few seconds and the rest answer at once).
  */
 export async function eligibilityAccess(
-  env: ClaimsDeps['env'], candidates: Array<{ agentId: string; principalId: string | null }>, policy: CheckpointPolicy | undefined, nowMs: number,
+  env: Env, candidates: Array<{ agentId: string; principalId: string | null }>, policy: CheckpointPolicy | undefined, nowMs: number,
 ): Promise<Map<string, ClaimAccess>> {
   const out = new Map<string, ClaimAccess>();
   if (policy === undefined || candidates.length === 0) return out;
