@@ -14,7 +14,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Entries g
 
 ## Unreleased
 
-- **Workspace access decides who may write to a card's repositories** (off by default). With `REPO_ACCESS=enforce` and an Organization plane service credential (`ACCESS_DECIDE_CREDENTIAL`, scope `policy:decide`), a claim on a bench stage asks the workspace whether the claiming agent may propose on each repository the card writes to; a refusal parks the card for a person (`access_denied`), an unreachable workspace refuses the claim and leaves the card ready (`access_unavailable`). `shadow` asks and records without refusing. With it off, the stage's repository list decides, as before. The eligibility read reports the same two reasons per agent.
+- **Workspace access decides who may write to a card's repositories** (off by default). With `REPO_ACCESS=enforce` and an Organization plane service credential (`ACCESS_DECIDE_CREDENTIAL`, scope `policy:decide`), a claim on a bench stage asks the workspace whether the claiming agent may propose on each repository the card writes to; a refusal parks the card for a person (`access_denied`), an unreachable workspace refuses the claim and leaves the card ready (`access_unavailable`). `shadow` asks and records without refusing. With it off, the stage's repository list decides, as before. The eligibility read, and so a placement service's reservation, reports the same two reasons per agent. The workspace's answers are reused for a minute (after granting access, allow a minute before sending a parked card back).
 
 ## v0.0.42 — 2026-12-10
 

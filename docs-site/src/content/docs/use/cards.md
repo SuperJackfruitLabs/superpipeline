@@ -167,8 +167,10 @@ decides what the agent that takes the card may work in. With workspace access on
 decides whether that agent may propose on each repository the card writes to, asked when the agent
 claims the card. When it may not, or the agent is not linked to the workspace, the card is parked
 for a person, naming the agent and each repository: grant the agent access in the workspace, or
-choose other repositories, and send the card back. When the workspace cannot be asked, the card
-stays ready and the next claim asks again.
+choose other repositories, and send the card back. The board remembers the workspace's answer for a
+minute, so after granting access allow a minute before sending the card back. When the workspace
+cannot be asked, the card stays ready and the next claim asks again. A placement service's
+reservation for an agent the workspace refuses is refused the same way.
 
 From a terminal, `supi create-card … --repo api --repo web --primary-repo web` chooses at creation,
 `supi edit-card … --repo …` replaces the choice and `supi edit-card … --clear-repos` removes it — see

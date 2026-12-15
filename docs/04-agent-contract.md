@@ -143,7 +143,10 @@ also asks the workspace whether the claimant may propose on every repository in 
 hand out (the fixed one, or the card's narrowed one). A refusal, or a claimant linked to no workspace
 principal, parks the card for a person (`needsHuman.reason: "not-authorised"`, naming the agent and
 each refused `system:path`) and answers `access_denied`; a question the workspace does not answer
-answers `access_unavailable` and leaves the card ready. The eligibility read reports both per agent.
+(or answers in a way the board cannot read) answers `access_unavailable` and leaves the card ready.
+The eligibility read reports both per agent, and a reservation is refused (`AGENT_NOT_ELIGIBLE`) for
+either. Answers are reused for a minute, so after access is granted allow a minute before sending a
+parked card back.
 
 This is an implementation candidate for the proposed coordinator contract, not
 acceptance, a reporter grant, or pilot enablement. See the

@@ -135,11 +135,18 @@ never asked about.
 |---|---|
 | `off` (also unset or empty; the default) | asks nothing; the stage's list decides, as before |
 | `shadow` | asks, logs anything short of an allow as `repo_access_shadow`, and claims anyway |
-| `enforce` | a refusal, or an agent linked to no workspace principal, parks the card for a person (`access_denied`); a question the workspace does not answer within 3 s refuses the claim and leaves the card ready (`access_unavailable`) |
+| `enforce` | a refusal, or an agent linked to no workspace principal, parks the card for a person (`access_denied`); a question the workspace does not answer within 3 s (or answers in a way the board cannot read, or refuses this deployment's credential) refuses the claim and leaves the card ready (`access_unavailable`) |
 
-An answer is reused for a minute, and one up to 15 minutes old stands in while the workspace cannot
-be reached. `enforce` (or any other value, such as `on`) without the plane on or without the
-credential refuses every bench claim `access_unavailable`; ordinary cards are still claimed.
+An answer is reused for a minute, refusals too: after granting access, allow a minute before
+sending a parked card back. While the workspace cannot be reached (a timeout or an error), an answer
+up to 15 minutes old stands in, and the workspace is not asked again for 5 seconds; a refusal of the
+credential or an unreadable answer never falls back to an older one. `enforce` (or any other value,
+such as `on`) without the plane on or without the credential refuses every bench claim
+`access_unavailable`; ordinary cards are still claimed.
+
+The eligibility read (`GET …/cards/:cardId/eligibility`), and so a placement service's reservation,
+which is judged by it, consults the same answer: `access_denied` and `access_unavailable` per agent,
+nothing parked. It asks only about agents the card's stage would take, once per workspace principal.
 
 Turn it on in this order:
 
