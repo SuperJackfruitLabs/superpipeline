@@ -31,6 +31,9 @@ export default defineConfig({
           PROPOSED_CHECKPOINT_POLICY: '',
           PROPOSED_CHECKPOINT_SOURCE: '',
           PROPOSED_CHECKPOINT_SETTLEMENT: '',
+          // Repository access is OFF in wrangler.jsonc and here: the suite tests board mechanics,
+          // and the access tests turn it on where it is the subject (test/claim-repo-access.test.ts).
+          REPO_ACCESS: 'off',
           // This plane's own origin, which a hub token must now name in `aud`
           // (`auth/hub-jwt.ts`, `planeAudience`). Overridden here rather than
           // inherited from wrangler.jsonc so the suite does not depend on the

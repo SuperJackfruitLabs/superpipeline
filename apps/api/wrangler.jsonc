@@ -84,6 +84,10 @@
     // apps/web/src/lib/hub-token.ts): before it did, enabling this would have
     // made the board unusable through its own UI (superpipeline#43).
     "ENFORCE_CONTROL_PAIR": "true",
+    // Whether a bench claim asks the workspace if the agent may propose on the card's repositories
+    // (src/access/repo-access.ts). Off: the stage's repository list decides. `shadow` then
+    // `enforce` once ACCESS_DECIDE_CREDENTIAL is set as a secret (docs/12-deploy.md).
+    "REPO_ACCESS": "off",
     // Run reporting to superwitness (superwitness app spec §3.5). Not a credential: it names where
     // reports go; the credential is the SUPERWITNESS_REPORTER_CREDENTIAL secret. Removing this line
     // turns reporting off (no outbox writes).
@@ -173,6 +177,7 @@
         "PLANE_LIBRARY_LINKED": "true",
         "APP_URL": "https://staging-app.superpipeline.dev",
         "ENFORCE_CONTROL_PAIR": "true",
+        "REPO_ACCESS": "off",
         "SUPERWITNESS_URL": "https://staging-app.superwitness.dev",
         // Staging superwitness accepts stage_key and card_id (superwitness#75). Production stays
         // unset at the top level until superwitness's next production release carries #75.

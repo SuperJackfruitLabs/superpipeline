@@ -82,6 +82,27 @@ export interface Env {
    */
   ENFORCE_CONTROL_PAIR?: string;
   /**
+   * Whether a claim on a bench stage asks the workspace (the Organization plane's `decideAccess`)
+   * if the claiming agent may propose on each repository the card writes to
+   * (`access/repo-access.ts`). `off` (also unset or empty) asks nothing: the stage's repository
+   * list decides, as before, and a standalone board needs nothing more. `shadow` asks and logs a
+   * refusal but never refuses. `enforce` refuses: a denial parks the card for a person
+   * (`access_denied`), an unanswered question refuses the claim and leaves the card ready
+   * (`access_unavailable`).
+   *
+   * An explicit switch for the same reason as `ENFORCE_CONTROL_PAIR`: `enforce` (or an unknown
+   * value) on a deployment without the plane or `ACCESS_DECIDE_CREDENTIAL` refuses every bench
+   * claim rather than silently allowing them. Turn the plane on, set the credential, run `shadow`
+   * and read the workspace's decision log, then switch to `enforce`.
+   */
+  REPO_ACCESS?: string;
+  /**
+   * The Organization plane service credential (secret) this deployment asks `decideAccess` with,
+   * sent as a bearer; its grant needs scope `policy:decide`. Read only when `REPO_ACCESS` is
+   * `shadow` or `enforce`.
+   */
+  ACCESS_DECIDE_CREDENTIAL?: string;
+  /**
    * superwitness's public origin, e.g. https://app.superwitness.dev (superwitness app spec §3.5).
    *
    * Unset means run reporting is OFF: no outbox row is ever written and nothing is sent. Set in
