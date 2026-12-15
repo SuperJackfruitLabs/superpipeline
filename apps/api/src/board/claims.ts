@@ -10,6 +10,8 @@ import {
 import { canonicalCardRepositories, hasCheckpointPolicy } from './checkpoint-policy-admin';
 import { cardRepositoriesOf, narrowCheckpointPolicy, narrowingWords, stageCardPolicy } from './checkpoint-selection';
 import { grantPermitsAgent, isControlPairEnforced } from '../auth/grant-match';
+import { repoAccessMode } from '../access/repo-access';
+import { claimAccess } from './claim-access';
 import { newId } from '../ids';
 import { RELAY_CONFIG_ID } from '../push/relay';
 import { queueEvent, type PushTarget } from './push';
@@ -157,12 +159,11 @@ export async function claim(deps: ClaimsDeps, input: Claimant & { profileKey?: s
   // A stage whose cards choose narrows its allowlist by this card's choice, now and synchronously;
   // the transaction below re-reads the same card row and stages, so the narrowing it records is
   // exactly this one. A narrowing that refuses parks the card for a person below.
-  const stagePolicy = stageCardPolicy(selectedStage);
-  const narrowed = stagePolicy === undefined ? undefined : narrowCheckpointPolicy(stagePolicy, cardRepositoriesOf(row));
-  const policy = selectedStage.checkpointPolicy !== undefined
-    ? parseCheckpointPolicy(new TextEncoder().encode(JSON.stringify(selectedStage.checkpointPolicy)))
-    : narrowed?.ok ? narrowed.policy : undefined;
-  const denied = await grantRefused(deps, input, row);
+  const { stagePolicy, narrowed, policy } = claimPolicyOf(selectedStage, row);
+  // One principal lookup serves both questions: the control pair's and the workspace's.
+  const principalId = await claimantPrincipal(deps, input, policy !== undefined);
+  const denied = await grantRefused(deps, { ...input, principalId }, row);
+  const access = await claimAccess(deps.env, { agentId: input.agentId, principalId: principalId ?? null }, policy, deps.nowMs());
   const policyDigest = policy === undefined ? undefined : await checkpointDigest(policy);
   const stagePolicyDigest = stagePolicy === undefined ? undefined : await checkpointDigest(stagePolicy);
   deps.commitEffects ??= new CommitEffects();
@@ -206,6 +207,16 @@ export async function claim(deps: ClaimsDeps, input: Claimant & { profileKey?: s
       deps.emit('card.blocked', { cardId: selectedCardId, reason: why });
       return refused('no_matching_card');
     }
+    // The workspace does not let this agent propose on a repository the claim would hand out: the
+    // card waits for a person, as a control-pair refusal does. An unanswered question leaves it
+    // ready, untouched, for the next claim to ask again.
+    if (access.kind === 'denied') {
+      deps.parkForHuman(selectedCardId, { reason: 'not-authorised', detail: access.words }, false);
+      deps.notify('control-pair', selectedCardId, `Not dispatched: ${access.words}`);
+      deps.emit('card.blocked', { cardId: selectedCardId, reason: access.words });
+      return refused('access_denied');
+    }
+    if (access.kind === 'unavailable') return refused('access_unavailable');
     // The hold this claim fulfils, if any; cleared with the claim, live or dead, so it never outlives it.
     const fulfils = isLiveHold(row, checkedMs) && typeof row.reserved_decision_id === 'string' ? row.reserved_decision_id : null;
     if (row.reserved_for !== null && row.reserved_for !== undefined) deps.sql.exec(CLEAR_HOLD_SQL, row.id);
@@ -510,14 +521,42 @@ export async function cardEligibility(
   const stage = deps.stages().find((s) => s.key === stageKey);
   if (!stage || !isAgentClaimable(stage)) reasons.push('stage_not_agent_claimable');
   const holdMs = deps.nowMs();
+  const policy = stage ? claimPolicyOf(stage, row).policy : undefined;
   const agents: CardEligibility['agents'] = [];
   for (const who of input.agents) {
     const mine: ClaimReason[] = claimantRefusals(deps, who, stageKey);
     if (await grantRefused(deps, who, row)) mine.push('grant_denied');
+    const access = await claimAccess(deps.env, who, policy, holdMs);
+    if (access.kind === 'denied') mine.push('access_denied');
+    if (access.kind === 'unavailable') mine.push('access_unavailable');
     if (isLiveHold(row, holdMs) && row.reserved_for !== who.agentId) mine.push('card_reserved');
     agents.push({ agentId: who.agentId, name: who.name, principalId: who.principalId, eligible: reasons.length === 0 && mine.length === 0, reasons: mine });
   }
   return { ok: true, value: { cardId: input.cardId, stageKey, reasons, placementWindowUntil: placementWindowUntil(row, placementWindowMs(deps), holdMs), agents } };
+}
+
+/**
+ * The policy a claim of this card at `stage` would hand out: the stage's fixed policy, or the
+ * stage's card policy narrowed by the card's choice (`narrowed`, which may refuse); none for an
+ * ordinary stage. The claim and the eligibility read ask the workspace about the same one.
+ */
+function claimPolicyOf(stage: StageDef, row: Row) {
+  const stagePolicy = stageCardPolicy(stage);
+  const narrowed = stagePolicy === undefined ? undefined : narrowCheckpointPolicy(stagePolicy, cardRepositoriesOf(row));
+  const policy = stage.checkpointPolicy !== undefined
+    ? parseCheckpointPolicy(new TextEncoder().encode(JSON.stringify(stage.checkpointPolicy)))
+    : narrowed?.ok ? narrowed.policy : undefined;
+  return { stagePolicy, narrowed, policy };
+}
+
+/**
+ * The claimant's principal, looked up at most once and only when a check needs it: the control
+ * pair, or workspace access on a claim that hands out repositories. `undefined`: not needed.
+ */
+async function claimantPrincipal(deps: Pick<ClaimsDeps, 'env'>, who: Claimant, handsOutRepositories: boolean): Promise<string | null | undefined> {
+  if (who.principalId !== undefined) return who.principalId;
+  const needed = isControlPairEnforced(deps.env) || (handsOutRepositories && repoAccessMode(deps.env).kind !== 'off');
+  return needed ? principalIdFor(deps, who.agentId) : undefined;
 }
 
 /**
