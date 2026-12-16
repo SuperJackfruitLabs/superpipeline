@@ -388,7 +388,10 @@ jobs:
     needs: plan
     if: needs.plan.outputs.app == 'true' && github.event_name != 'schedule' && github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-22.04
-    timeout-minutes: 15
+    # Two captures of 65 screens, one per tree, one after the other. On the forge runner each took 6-9 min
+    # (servers up, then ~5 s a screen) and the whole job about 14.5 min, so the old 15-minute cap cut off
+    # runs whose every capture had passed. 25 leaves room for a slow runner; a hung capture still fails on its own timeouts.
+    timeout-minutes: 25
     container:
       image: mcr.microsoft.com/playwright:v1.61.0-jammy
       options: --ipc=host
