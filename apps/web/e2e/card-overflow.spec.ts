@@ -96,14 +96,20 @@ for (const vibe of VIBES) {
         const tabs = page.locator(`${root} [role="tab"]`);
         const n = await tabs.count();
         const bad: string[] = [];
-        let seen = false;
-        for (let t = 0; t < Math.max(n, 1); t++) {
-          if (n) await tabs.nth(t).click();
-          await openAll(page, root);
-          bad.push(...(await overflows(page, root)));
-          seen ||= ((await page.locator(root).first().textContent()) ?? '').includes('updateApprovalDelivery');
-        }
-        expect(seen, 'the hostile text was drawn').toBe(true);
+        // The card's log arrives after the drawer or page is up, and an attempt opens only once it is in: on a
+        // saturated runner one pass over the tabs could finish before the hostile text was drawn. Go over them
+        // again until it is, and measure on the pass that drew it.
+        await expect(async () => {
+          bad.length = 0;
+          let seen = false;
+          for (let t = 0; t < Math.max(n, 1); t++) {
+            if (n) await tabs.nth(t).click();
+            await openAll(page, root);
+            bad.push(...(await overflows(page, root)));
+            seen ||= ((await page.locator(root).first().textContent()) ?? '').includes('updateApprovalDelivery');
+          }
+          expect(seen, 'the hostile text was drawn').toBe(true);
+        }).toPass({ timeout: 20_000 });
         expect([...new Set(bad)], 'nothing runs past its box').toEqual([]);
       });
     }
