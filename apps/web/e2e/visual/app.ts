@@ -2,7 +2,7 @@
 // size, a frozen clock, reduced motion, no animation or transition, fonts awaited, and every request
 // that leaves localhost refused and reported (a render that leaned on the network is not a capture).
 import { defaultTimeStrength } from '@superjackfruitlabs/vibekit-ui/appearance';
-import type { Browser, Page } from '@playwright/test';
+import type { Browser, Page, Request } from '@playwright/test';
 import { FAMILIES, SYMBOL_PIN_CSS } from './fonts';
 import { FIXTURE_TENANT, FIXTURE_USER } from './fixture/seed';
 import { DEFAULT_CLOCK, type Screen } from './screens';
@@ -70,8 +70,60 @@ async function assertFamiliesLoaded(page: Page, families: string[]): Promise<voi
   if (missing.length) throw new Error(`fonts not loaded: ${missing.join(', ')}`);
 }
 
-/** One screen, light theme (the visual job captures light only), as a viewport screenshot. */
+/** Requests the page has open, and the ones that failed: what a ready wait that timed out was waiting on. */
+type Traffic = { open: Map<Request, number>; failed: string[]; console: string[] };
+
+function watchTraffic(page: Page): Traffic {
+  const t: Traffic = { open: new Map(), failed: [], console: [] };
+  page.on('request', (r) => t.open.set(r, Date.now()));
+  page.on('requestfinished', (r) => t.open.delete(r));
+  page.on('requestfailed', (r) => { t.open.delete(r); t.failed.push(`${r.method()} ${r.url()} ${r.failure()?.errorText ?? ''}`); });
+  page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') t.console.push(m.text().slice(0, 200)); });
+  page.on('pageerror', (e) => t.console.push(`pageerror ${e.message.slice(0, 200)}`));
+  return t;
+}
+
+/** The first load never settled because API requests the page had sent were never answered. */
+class StalledLoad extends Error {}
+
+/**
+ * Wait for the app's data-ready; on a timeout, say which requests were still open or had failed. A first load
+ * that timed out with requests still open throws StalledLoad: the page asked and the dev servers never
+ * answered, which renderApp meets with one fresh context.
+ */
+async function waitReady(page: Page, traffic: Traffic, label: string): Promise<void> {
+  try {
+    await page.waitForFunction(() => document.documentElement.dataset.ready === 'true', undefined, { timeout: 20_000 });
+  } catch (e) {
+    const now = Date.now();
+    const open = [...traffic.open].map(([r, at]) => `${r.method()} ${r.url()} (${now - at} ms)`);
+    const said = `${label}: data-ready never true. open: ${open.join(' | ') || 'none'}; failed: ${traffic.failed.join(' | ') || 'none'}; console: ${traffic.console.slice(-8).join(' | ') || 'none'}`;
+    console.log(`[visual] ${said}`);
+    if (label === 'first load' && open.length) throw new StalledLoad(said, { cause: e });
+    throw e;
+  }
+}
+
+/**
+ * One screen, light theme (the visual job captures light only), as a viewport screenshot.
+ *
+ * On a saturated runner the dev servers now and then leave a fresh page's first API reads (auth/me, the board,
+ * capabilities) unanswered for longer than the ready wait, while the screens before and after render normally
+ * (forge runs 2997 and 3014: 64 passed, 1 failed). Such a screen is rendered once more in a new context, with new
+ * connections. Only that case is retried, and only once: a page that answered and still never got ready, a step
+ * that failed, or a second stall fails the capture as before. The pixels compared are never touched.
+ */
 export async function renderApp(browser: Browser, screen: Screen): Promise<Buffer> {
+  try {
+    return await renderOnce(browser, screen);
+  } catch (e) {
+    if (!(e instanceof StalledLoad)) throw e;
+    console.log(`[visual] ${screen.artboard}: first load stalled on unanswered requests; rendering it again in a new context`);
+    return renderOnce(browser, screen);
+  }
+}
+
+async function renderOnce(browser: Browser, screen: Screen): Promise<Buffer> {
   const { w, h } = screen.size;
   const strength = screen.strength ?? defaultTimeStrength(screen.vibe);
   const themeWord = screen.lightTheme ?? 'light';
@@ -90,6 +142,7 @@ export async function renderApp(browser: Browser, screen: Screen): Promise<Buffe
     }, [FIXTURE_TENANT, FIXTURE_USER, boardId] as const);
     const page: Page = await context.newPage();
     page.setDefaultTimeout(10_000);
+    const traffic = watchTraffic(page);
     // Localhost passes, every other request is aborted and recorded. Routes added later win, so the
     // quiet aborts, holds and fulfils below take precedence over it.
     guard = await installGuard(page);
@@ -101,23 +154,23 @@ export async function renderApp(browser: Browser, screen: Screen): Promise<Buffe
     await page.clock.pauseAt(clock);
 
     await page.goto(screen.route);
-    await page.waitForFunction(() => document.documentElement.dataset.ready === 'true', undefined, { timeout: 20_000 });
+    await waitReady(page, traffic, 'first load');
     // Grow to the screen's height now, before any step: Chromium's resize briefly matches the phone
     // query, which swaps the shell and re-mounts the page (losing what the steps opened). Then wait again.
     await page.setViewportSize({ width: w, height: h });
     await page.clock.runFor(34);
-    await page.waitForFunction(() => document.documentElement.dataset.ready === 'true', undefined, { timeout: 20_000 });
+    await waitReady(page, traffic, 'after resize');
     // The Live indicator is part of the shell: wait until the feed says it is connected.
     await page.waitForFunction(() => !document.querySelector('[data-live]') || !!document.querySelector('[data-live="on"]'), undefined, { timeout: 10_000 });
     // Connecting the feed refreshes the board, which reads again: wait for the app to settle once more.
     await page.clock.runFor(34);
-    await page.waitForFunction(() => document.documentElement.dataset.ready === 'true', undefined, { timeout: 20_000 });
+    await waitReady(page, traffic, 'after live');
     await waitForFonts(page);
     if (screen.steps) {
       await screen.steps(page);
       await page.clock.runFor(1000);
       // A step that loads (a token issued, a list refreshed) is done only when the app says it is.
-      await page.waitForFunction(() => document.documentElement.dataset.ready === 'true', undefined, { timeout: 20_000 });
+      await waitReady(page, traffic, 'after steps');
     }
     await page.addStyleTag({ content: STABILISE + SYMBOL_PIN_CSS });
     await waitForFonts(page);
@@ -139,7 +192,7 @@ export async function renderApp(browser: Browser, screen: Screen): Promise<Buffe
     if (tall > h) {
       await page.setViewportSize({ width: w, height: tall });
       await page.clock.runFor(34);
-      await page.waitForFunction(() => document.documentElement.dataset.ready === 'true', undefined, { timeout: 20_000 });
+      await waitReady(page, traffic, 'after grow');
     }
     const shot = await page.screenshot({ animations: 'disabled' });
     assertGuardClean(guard);
