@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { BOUND_PIPELINE, openBoard, REVIEW_PIPELINE, seedBoard, seedBoundGateCard, seedGatedCard, seedQuestionCard, setAppearance } from './support/seed';
+import { API, BOUND_PIPELINE, openBoard, REVIEW_PIPELINE, seedBoard, seedBoundGateCard, seedGatedCard, seedQuestionCard, setAppearance, TENANT } from './support/seed';
+import { waitForAppReady } from './support/readiness';
 import { VIBES } from './support/world';
 
 // Every vibe × theme runs against the card's one composition (CardView): the same words and
@@ -65,6 +66,25 @@ async function noA11yViolations(page: Page, include?: string): Promise<void> {
   expect(r.violations.map((v) => `${v.id} (${v.nodes.length}): ${v.nodes[0]?.target.join(' ')}`)).toEqual([]);
 }
 
+/**
+ * On a phone the tab bar is fixed over the screen's foot, so whichever row the first screen ends on sits under it and
+ * axe reports it obscured; at the page's end the bar covers the frame's own bottom padding. The board is drawn before
+ * the workspace's agents are read, and a lane that names a long-named agent grows by lines when they arrive: a scroll
+ * made before then is no longer the end, and the last card's Move sits under the bar (CI run 50116093568, Paper and
+ * Quiet). Scroll once the app has settled, again until the page stops growing, and say so if it is not the end.
+ */
+async function toPageEnd(page: Page): Promise<void> {
+  await waitForAppReady(page);
+  let h = -1;
+  for (let i = 0; i < 20; i++) {
+    const now = await page.evaluate(() => { const end = document.documentElement.scrollHeight; window.scrollTo(0, end); return end; });
+    if (now === h) break;
+    h = now;
+    await page.waitForTimeout(250);
+  }
+  expect(await page.evaluate(() => window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 1), 'scrolled to the page\'s end').toBe(true);
+}
+
 async function noSideScroll(page: Page): Promise<void> {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
 }
@@ -98,9 +118,7 @@ for (const vibe of ALL_VIBES) {
           expect(await reachable(body, role, name), `board: ${String(name)}`).toBe(true);
         }
         await noSideScroll(page);
-        // On a phone the tab bar is fixed over the screen's foot, so whichever row the first screen ends on sits
-        // under it and axe reports it obscured. At the page's end the bar covers the frame's own bottom padding.
-        if (size.name === 'phone') await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+        if (size.name === 'phone') await toPageEnd(page);
         await noA11yViolations(page, 'main');
         await info.attach(`${vibe}-${theme}-${size.name}-board.png`, { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' });
 
@@ -139,6 +157,44 @@ for (const vibe of ALL_VIBES) {
     }
   }
 }
+
+// A lane that names a long-named agent learns the name after the board is drawn (the agents read comes last). On a
+// phone, the board's end is where that read leaves it: every card's Move clears the tab bar in every vibe. The read is
+// held back here so the name always arrives late, as it does on a slow runner.
+test.describe('late agent name', () => {
+  const LONG = 'Supercalifragilistic' + 'x'.repeat(100);
+  const solo = `vibes-late-${Date.now()}`;
+  test.beforeAll(async ({ request }) => {
+    await request.post(`${API}/v1/agents`, { headers: { ...TENANT, 'X-User-Id': 'usr_dev' }, data: { name: `Agent ${LONG}`, capabilities: [solo] } });
+  });
+  for (const vibe of ALL_VIBES) {
+    test(`${vibe} phone: every Move clears the tab bar once a long agent name is in`, async ({ page, request }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.clock.setFixedTime(NOON);
+      await setAppearance(page, `${vibe}.light.strong.0`);
+      const boardId = await seedBoard(request, `Late name ${vibe}`, [
+        { key: 'solo', name: 'Solo', order: 0, ownerKind: 'capability', owner: solo },
+        { key: 'review', name: 'Review', order: 1, ownerKind: 'human', gate: 'approval' },
+      ]);
+      for (const title of ['First card', 'Second card', 'Third card']) await request.post(`${API}/v1/boards/${boardId}/cards`, { headers: TENANT, data: { title } });
+      await page.route('**/v1/agents', async (route) => {
+        if (route.request().method() === 'GET') await new Promise((r) => setTimeout(r, 1500));
+        await route.fallback();
+      });
+      await openBoard(page, boardId);
+      await expect(page.getByRole('button', { name: 'Move Third card to another stage' })).toBeVisible();
+      await expect(page.locator('.vk-phonetabbar')).toBeVisible();
+      await toPageEnd(page);
+      await expect(page.locator('.bv-who').first()).toContainText('Supercalifragilistic');
+      await noA11yViolations(page, 'main');
+      const under = await page.evaluate(() => {
+        const top = document.querySelector('.vk-phonetabbar')?.getBoundingClientRect().top ?? window.innerHeight;
+        return [...document.querySelectorAll('.bv-mv button')].map((b) => b.getBoundingClientRect()).filter((r) => r.bottom > top && r.top < window.innerHeight).length;
+      });
+      expect(under, 'Move buttons under the tab bar').toBe(0);
+    });
+  }
+});
 
 // D17: a gate bound to an approval subject shows what is being approved, whole, in every vibe.
 for (const vibe of ALL_VIBES) {
