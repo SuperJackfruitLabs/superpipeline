@@ -11,6 +11,9 @@
 import { SELF, env } from 'cloudflare:test';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { SignJWT, exportJWK, generateKeyPair } from 'jose';
+import { Validator } from '@cfworker/json-schema';
+import questionV2 from '@superjackfruitlabs/treaty-contracts/data/schemas/matrix/dev.superpipeline.question.v2.json';
+import { questionV2Content } from '@superjackfruitlabs/treaty-matrix-events';
 import { __resetJwksCacheForTests } from '../src/auth/hub-jwt';
 import { boardStub } from '../src/board/stub';
 import type { BoardInit } from '../src/board/board-do';
@@ -420,6 +423,162 @@ describe('on the Organization plane, the Accounts workspace role decides', () =>
       const admin = await call('POST', path, bearer(await human('prn_0000000000000000ab04', 'admin@example.com', 'admin')), { option: 'allow_once', subject: binding });
       expect(admin.status).toBe(200);
       expect(await admin.json()).toMatchObject({ approvalRequest: { state: 'approved', option: 'allow_once' } });
+    });
+  });
+});
+
+const accessWriter = (scope = 'access-requests:write') => service({ scope });
+
+function accessSubject(over: Record<string, unknown> = {}) {
+  const hex = Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, '0')).join('');
+  return {
+    schema: 'access-request/v1',
+    id: `acr_${hex}`,
+    digest: `sha256:${'d'.repeat(64)}`,
+    revision: 1,
+    expires_at: new Date(Date.now() + 30 * 60_000).toISOString(),
+    preview: [
+      { type: 'field', label: 'Agent', value: 'prn_0123456789abcdef0b01' },
+      { type: 'field', label: 'System', value: 'forge' },
+      { type: 'field', label: 'Resource', value: 'acme/web' },
+      { type: 'field', label: 'Verbs', value: 'propose' },
+      { type: 'field', label: 'Duration', value: '24 hours' },
+    ],
+    preview_complete: true,
+    ...over,
+  };
+}
+const accessBody = (over: Record<string, unknown> = {}) => ({ requestId: crypto.randomUUID(), question: 'Let this agent propose changes to acme/web?', subject: accessSubject(), ...over });
+async function createAs(boardId: string, token: string, body: unknown): Promise<{ status: number; json: Record<string, unknown> }> {
+  const res = await call('POST', `/v1/boards/${boardId}/approval-requests`, bearer(token), body);
+  const json: unknown = await res.json();
+  return { status: res.status, json: isRecord(json) ? json : {} };
+}
+
+/**
+ * An agent's access request (plan 7), posted by Accounts on `access-requests:write` with an
+ * `access-request/v1` subject. It is the same board-level approval request as a broker's, with its own
+ * subject schema, its own posting scope and its own approve label.
+ */
+describe('an access request', () => {
+  it('is created on access-requests:write, and offers Grant access (allow_once, workspace-admin) and Deny', async () => {
+    await legacy(async () => {
+      const boardId = await seedBoard();
+      const body = accessBody();
+      const created = await createAs(boardId, await accessWriter(), body);
+      expect(created.status).toBe(201);
+      expect(created.json).toEqual({ approvalRequestId: expect.stringMatching(/^apr_[0-9a-f]{16}$/), state: 'pending' });
+      const [pushed] = (await boardStub(env, TENANT, boardId).getPushDeliveries()).map((d) => JSON.parse(d.body));
+      expect(pushed).toMatchObject({
+        event: 'elicitation.pending',
+        cardId: '',
+        approvalRequestId: created.json.approvalRequestId,
+        question: body.question,
+        options: [
+          { id: 'allow_once', label: 'Grant access', meaning: 'approve', needsComment: false, scope: 'once', requires: 'workspace-admin' },
+          { id: 'deny', label: 'Deny', meaning: 'reject', needsComment: false, scope: 'once' },
+        ],
+        approvalSubject: { schema: 'access-request/v1', id: body.subject.id, digest: body.subject.digest, revision: 1, expiresAt: body.subject.expires_at },
+      });
+      // A replay is the same record.
+      const again = await createAs(boardId, await accessWriter(), body);
+      expect(again.status).toBe(200);
+      expect(again.json).toEqual(created.json);
+    });
+  });
+
+  it('is pushed as a question treaty\'s question.v2 accepts, and a broker request keeps its own label', async () => {
+    await legacy(async () => {
+      const boardId = await seedBoard();
+      await createAs(boardId, await accessWriter(), accessBody());
+      await create(boardId);
+      const bodies = (await boardStub(env, TENANT, boardId).getPushDeliveries()).map((d) => JSON.parse(d.body));
+      expect(bodies).toHaveLength(2);
+      const schema: object = questionV2;
+      const validator = new Validator(schema, '2020-12', false);
+      for (const body of bodies) {
+        const content = questionV2Content(body);
+        const result = validator.validate(content);
+        expect(result.errors.map((e) => `${e.instanceLocation}: ${e.error}`)).toEqual([]);
+      }
+      expect(questionV2Content(bodies[0]).body).toContain('An access request is waiting on a workspace owner or admin.');
+      expect(bodies[0].options[0].label).toBe('Grant access');
+      expect(bodies[1].options[0].label).toBe('Allow once');
+    });
+  });
+
+  it('is refused without access-requests:write: a broker credential cannot post one, and an access credential cannot post a broker request', async () => {
+    await legacy(async () => {
+      const boardId = await seedBoard();
+      const asBroker = await createAs(boardId, await service(), accessBody());
+      expect(asBroker.status).toBe(403);
+      expect(asBroker.json).toMatchObject({ error: { code: 'FORBIDDEN' } });
+      const stkAsAccess = await createAs(boardId, await accessWriter(), createBody());
+      expect(stkAsAccess.status).toBe(403);
+      expect(stkAsAccess.json).toMatchObject({ error: { code: 'FORBIDDEN' } });
+      // Reading alone posts neither.
+      expect((await createAs(boardId, await service({ scope: 'approval-requests:read' }), accessBody())).status).toBe(403);
+      expect((await createAs(boardId, await service({ scope: 'approvals:write cards:read' }), accessBody())).status).toBe(403);
+      // Nothing was created.
+      expect(await boardStub(env, TENANT, boardId).pendingElicitationDeliveries({ approvalRequests: true })).toEqual([]);
+      // A holder of both scopes posts either kind.
+      const both = await service({ scope: 'approval-requests:write access-requests:write' });
+      expect((await createAs(boardId, both, accessBody())).status).toBe(201);
+      expect((await createAs(boardId, both, createBody())).status).toBe(201);
+    });
+  });
+
+  it('refuses a malformed access subject: a request id or digest of another shape, a revision other than 1, extra fields', async () => {
+    await legacy(async () => {
+      const boardId = await seedBoard();
+      for (const bad of [
+        accessSubject({ id: 'acr_XYZ' }),
+        accessSubject({ id: 'stk_0123456789abcdef' }),
+        accessSubject({ digest: 'sha256:other' }),
+        accessSubject({ revision: 2 }),
+        accessSubject({ extra: true }),
+        accessSubject({ expires_at: new Date(Date.now() - 1000).toISOString() }),
+      ]) {
+        const refused = await createAs(boardId, await accessWriter(), accessBody({ subject: bad }));
+        expect(refused.status).toBe(400);
+        expect(refused.json).toMatchObject({ error: { code: 'INVALID_APPROVAL_REQUEST' } });
+      }
+    });
+  });
+
+  it('is read back on approval-requests:read or access-requests:write, with the option once an admin grants it', async () => {
+    await legacy(async () => {
+      const boardId = await seedBoard();
+      const body = accessBody();
+      const id = (await createAs(boardId, await accessWriter(), body)).json.approvalRequestId;
+      const path = `/v1/boards/${boardId}/approval-requests/${String(id)}`;
+      expect((await call('GET', path, bearer(await accessWriter()))).status).toBe(200);
+      expect((await call('GET', path, bearer(await service({ scope: 'cards:read' })))).status).toBe(403);
+      const granted = await answer(boardId, id, 'usr_apr_admin', { option: 'allow_once', subject: { id: body.subject.id, digest: body.subject.digest } });
+      expect(granted.status).toBe(200);
+      expect(await readBack(boardId, id)).toMatchObject({
+        state: 'approved',
+        option: 'allow_once',
+        decidedBy: { principalId: 'usr_apr_admin' },
+        subject: { id: body.subject.id, digest: body.subject.digest },
+      });
+    });
+  });
+
+  it('is approved only by an owner or admin, with the binding; a member may deny', async () => {
+    await legacy(async () => {
+      const boardId = await seedBoard();
+      const body = accessBody();
+      const id = (await createAs(boardId, await accessWriter(), body)).json.approvalRequestId;
+      const binding = { id: body.subject.id, digest: body.subject.digest };
+      const byMember = await answer(boardId, id, 'usr_apr_member', { option: 'allow_once', subject: binding });
+      expect(byMember.status).toBe(403);
+      expect(await byMember.json()).toMatchObject({ error: { code: 'WORKSPACE_ADMIN_REQUIRED' } });
+      const unbound = await answer(boardId, id, 'usr_apr_admin', { option: 'allow_once' });
+      expect(await unbound.json()).toMatchObject({ error: { code: 'APPROVAL_SUBJECT_MISMATCH' } });
+      expect((await readBack(boardId, id)).state).toBe('pending');
+      expect((await answer(boardId, id, 'usr_apr_member', { option: 'deny' })).status).toBe(200);
+      expect(await readBack(boardId, id)).toMatchObject({ state: 'denied', option: 'deny' });
     });
   });
 });

@@ -68,6 +68,25 @@ export const StkCapabilitySubject = PosterSubject.extend({
 }).strict();
 export type StkCapabilitySubject = z.infer<typeof StkCapabilitySubject>;
 
+export const ACCESS_REQUEST_SCHEMA = 'access-request/v1';
+
+/**
+ * An access request's subject: Accounts posts it when an agent asks for access, with the request's
+ * own id (`acr_` and 16 lowercase hex), the digest it computed over the ask, and a preview of what a
+ * person would grant. The board only compares the digest; it never computes it. Always revision 1.
+ */
+export const AccessRequestSubject = PosterSubject.extend({
+  schema: z.literal(ACCESS_REQUEST_SCHEMA),
+  id: z.string().regex(/^acr_[0-9a-f]{16}$/),
+  digest: z.string().regex(/^sha256:[0-9a-f]{64}$/),
+  revision: z.literal(1),
+}).strict();
+export type AccessRequestSubject = z.infer<typeof AccessRequestSubject>;
+
+/** The two kinds of subject an approval request hosted on the board may carry. */
+export const HostedSubject = z.discriminatedUnion('schema', [StkCapabilitySubject, AccessRequestSubject]);
+export type HostedSubject = StkCapabilitySubject | AccessRequestSubject;
+
 /** Why an ordinary question's post is refused, or null. A strict decision is checked elsewhere. */
 export function questionPostError(parameter: JsonValue | null | undefined, options: GateOption[]): { code: 'INVALID_ELICITATION' | 'INVALID_APPROVAL_SUBJECT'; message: string } | null {
   const offered = record(parameter);
@@ -98,7 +117,7 @@ export function posterSubject(parameter: JsonValue | null | undefined): PosterSu
 }
 
 /** A poster's subject as the push carries it: bounded, and complete only if the poster said so too. */
-export function posterSubjectEnvelope(subject: PosterSubject | StkCapabilitySubject): ApprovalSubjectEnvelope {
+export function posterSubjectEnvelope(subject: PosterSubject | HostedSubject): ApprovalSubjectEnvelope {
   const bounded = boundedPreview(subject.preview);
   return {
     id: subject.id,

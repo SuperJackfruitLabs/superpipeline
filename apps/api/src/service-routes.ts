@@ -1,5 +1,6 @@
 import type { Env } from './env';
-import { APPROVAL_REQUESTS_READ, APPROVAL_REQUESTS_RELAY, APPROVAL_REQUESTS_WRITE, APPROVALS_READ, APPROVALS_WRITE, CARDS_READ, DISPATCH_READ, DISPATCH_RESERVE, GATES_READ, PUSH_WRITE, resolveHubService } from './auth/resolve';
+import { ACCESS_REQUEST_SCHEMA } from './board/question-subject';
+import { ACCESS_REQUESTS_WRITE, APPROVAL_REQUESTS_READ, APPROVAL_REQUESTS_RELAY, APPROVAL_REQUESTS_WRITE, APPROVALS_READ, APPROVALS_WRITE, CARDS_READ, DISPATCH_READ, DISPATCH_RESERVE, GATES_READ, PUSH_WRITE, resolveHubService } from './auth/resolve';
 import { boardStub } from './board/stub';
 import { boardNamesById, cardLinksBody } from './card-links';
 import { listBoards } from './db/catalog';
@@ -59,6 +60,13 @@ function looksLikeService(request: Request): boolean {
 }
 
 const boardNotFound = () => refuse('BOARD_NOT_FOUND', 'board not found');
+
+/** Whether a create body names an `access-request/v1` subject (shape checks are the board's). */
+function isAccessRequestBody(body: unknown): boolean {
+  if (typeof body !== 'object' || body === null || !('subject' in body)) return false;
+  const subject = body.subject;
+  return typeof subject === 'object' && subject !== null && 'schema' in subject && subject.schema === ACCESS_REQUEST_SCHEMA;
+}
 
 export async function serviceRoute(request: Request, env: Env, path: string): Promise<Response | null> {
   const read = request.method === 'GET' ? READS.exec(path) : null;
@@ -191,15 +199,19 @@ export async function serviceRoute(request: Request, env: Env, path: string): Pr
   /**
    * A broker's approval request (charter: waiting cards and broker approvals reach chat §3), on
    * scopes of its own so no other service credential (a publisher's `approvals:*`) can raise one.
-   * Created on `approval-requests:write`; read back on `approval-requests:read` (or write): the
-   * broker reads with a separate read credential, which is a different service principal, so a
-   * read is not limited to the creator. Idempotency is per creating principal.
+   * Created on `approval-requests:write` with an stk subject, or on `access-requests:write` with an
+   * access-request subject (Accounts' credential): each kind needs its own scope, so a broker cannot
+   * post an access request and Accounts cannot post a broker's. Read back on `approval-requests:read`
+   * or either write scope: the broker reads with a separate read credential, which is a different
+   * service principal, so a read is not limited to the creator. Idempotency is per creating principal.
    */
   if (requestCreate || requestRead) {
     const [, boardId, approvalRequestId] = requestCreate ?? requestRead ?? [];
-    if (requestCreate && !svc.scopes.includes(APPROVAL_REQUESTS_WRITE)) return refuse('FORBIDDEN', 'this principal does not hold approval-requests:write');
-    if (requestRead && !svc.scopes.includes(APPROVAL_REQUESTS_READ) && !svc.scopes.includes(APPROVAL_REQUESTS_WRITE)) {
-      return refuse('FORBIDDEN', 'this principal holds neither approval-requests:read nor approval-requests:write');
+    if (requestCreate && !svc.scopes.includes(APPROVAL_REQUESTS_WRITE) && !svc.scopes.includes(ACCESS_REQUESTS_WRITE)) {
+      return refuse('FORBIDDEN', 'this principal does not hold approval-requests:write or access-requests:write');
+    }
+    if (requestRead && !svc.scopes.includes(APPROVAL_REQUESTS_READ) && !svc.scopes.includes(APPROVAL_REQUESTS_WRITE) && !svc.scopes.includes(ACCESS_REQUESTS_WRITE)) {
+      return refuse('FORBIDDEN', 'this principal holds none of approval-requests:read, approval-requests:write or access-requests:write');
     }
     if (!boardId || !(await boardNamesById(env.DB, svc.tenantId, [boardId])).has(boardId)) return boardNotFound();
     const stub = boardStub(env, svc.tenantId, boardId);
@@ -210,6 +222,10 @@ export async function serviceRoute(request: Request, env: Env, path: string): Pr
     const sent = await readJson(request, { emptyAs: null });
     if (!sent.ok) return sent.response;
     const body: unknown = sent.value;
+    // The scope that posts it follows the subject it names; anything else is the broker's to refuse.
+    const accessKind = isAccessRequestBody(body);
+    const needed = accessKind ? ACCESS_REQUESTS_WRITE : APPROVAL_REQUESTS_WRITE;
+    if (!svc.scopes.includes(needed)) return refuse('FORBIDDEN', `this principal does not hold ${needed}`);
     const created = await stub.createApprovalRequest({ requestedBy: svc.principalId, body });
     if (!created.ok) return refusal(created);
     const { approvalRequestId: id, state } = created.value.approvalRequest;

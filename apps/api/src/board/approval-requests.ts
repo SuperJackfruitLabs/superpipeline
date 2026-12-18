@@ -4,7 +4,7 @@ import type { BoardContext } from './context';
 import type { GateOptionMeaning } from './gate-option';
 import type { Result, Row } from './model';
 import { queuePush } from './push';
-import { posterSubjectEnvelope, StkCapabilitySubject, subjectAnswerError } from './question-subject';
+import { ACCESS_REQUEST_SCHEMA, HostedSubject, posterSubjectEnvelope, subjectAnswerError } from './question-subject';
 import type { ApprovalRequestView, ElicitationPendingBody } from './views';
 
 /**
@@ -32,21 +32,26 @@ export const QUESTION_MAX = 1000;
 const CreateBody = z.object({
   requestId: z.string().min(1).max(128),
   question: z.string().trim().min(1).max(QUESTION_MAX),
-  subject: StkCapabilitySubject,
+  subject: HostedSubject,
 });
 
 type RequestOption = ElicitationPendingBody['options'][number] & { id: 'allow_once' | 'deny' };
 
 const ALLOW_ONCE: RequestOption = { id: 'allow_once', label: 'Allow once', meaning: 'approve', needsComment: false, scope: 'once', requires: 'workspace-admin' };
+const GRANT_ACCESS: RequestOption = { ...ALLOW_ONCE, label: 'Grant access' };
 const DENY: RequestOption = { id: 'deny', label: 'Deny', meaning: 'reject', needsComment: false, scope: 'once' };
-const OPTIONS: readonly RequestOption[] = [ALLOW_ONCE, DENY];
+
+/** The board's options for a request, by what it is bound to: only the approving label differs. */
+function optionsFor(subject: HostedSubject): readonly RequestOption[] {
+  return [subject.schema === ACCESS_REQUEST_SCHEMA ? GRANT_ACCESS : ALLOW_ONCE, DENY];
+}
 
 /** What the hub's room shows where a card's title would be: a request belongs to no card. */
 const REQUEST_TITLE = 'Approval request';
 
 /** The stored subject, already checked when it was created; a row that no longer parses fails closed. */
-function storedSubject(row: Row): StkCapabilitySubject {
-  const parsed = StkCapabilitySubject.safeParse(JSON.parse(typeof row.subject_json === 'string' ? row.subject_json : 'null'));
+function storedSubject(row: Row): HostedSubject {
+  const parsed = HostedSubject.safeParse(JSON.parse(typeof row.subject_json === 'string' ? row.subject_json : 'null'));
   if (!parsed.success) throw new Error(`invariant violation: approval request ${cell(row.id)} has a malformed subject`);
   return parsed.data;
 }
@@ -93,7 +98,7 @@ export async function createApprovalRequest(deps: ApprovalRequestsDeps, input: {
     return {
       ok: false,
       code: 'INVALID_APPROVAL_REQUEST',
-      message: `send { requestId (1–128), question (1–${QUESTION_MAX}), subject: a well-formed stk-capability/v1 subject }`,
+      message: `send { requestId (1–128), question (1–${QUESTION_MAX}), subject: a well-formed stk-capability/v1 or access-request/v1 subject }`,
     };
   }
   const { requestId, question, subject } = parsed.data;
@@ -156,13 +161,14 @@ export async function answerApprovalRequest(deps: ApprovalRequestsDeps, input: {
   if (input.decider.id === row.requested_by || input.decider.principalId === row.requested_by) {
     return { ok: false, code: 'SEPARATION_OF_DUTIES', message: 'the principal that asked cannot answer its own approval request' };
   }
-  const chosen = OPTIONS.find((o) => o.id === input.option?.trim());
+  const subject = storedSubject(row);
+  const chosen = optionsFor(subject).find((o) => o.id === input.option?.trim());
   if (!chosen) return { ok: false, code: 'INVALID_ANSWER', message: 'choose allow_once or deny' };
   if (chosen.requires === 'workspace-admin' && input.answererRole !== 'owner' && input.answererRole !== 'admin') {
-    return { ok: false, code: 'WORKSPACE_ADMIN_REQUIRED', message: 'Only a workspace owner or admin can approve a broker request.' };
+    return { ok: false, code: 'WORKSPACE_ADMIN_REQUIRED', message: 'Only a workspace owner or admin can approve this request.' };
   }
   const meaning: GateOptionMeaning = chosen.meaning;
-  const refused = subjectAnswerError(posterSubjectEnvelope(storedSubject(row)), meaning, input.subject, deps.nowMs());
+  const refused = subjectAnswerError(posterSubjectEnvelope(subject), meaning, input.subject, deps.nowMs());
   if (refused) return { ok: false, ...refused };
   const now = deps.now();
   deps.sql.exec(
@@ -188,6 +194,7 @@ export async function answerApprovalRequest(deps: ApprovalRequestsDeps, input: {
 function pendingBody(deps: ApprovalRequestsDeps, row: Row): ElicitationPendingBody | null {
   if (viewOf(deps, row).state !== 'pending') return null;
   const id = cell(row.id);
+  const subject = storedSubject(row);
   return {
     event: 'elicitation.pending',
     boardId: deps.getMeta('boardId'),
@@ -199,8 +206,8 @@ function pendingBody(deps: ApprovalRequestsDeps, row: Row): ElicitationPendingBo
     stageKey: '',
     agentId: cell(row.requested_by),
     question: cell(row.question),
-    options: OPTIONS.map((o) => ({ ...o })),
-    approvalSubject: posterSubjectEnvelope(storedSubject(row)),
+    options: optionsFor(subject).map((o) => ({ ...o })),
+    approvalSubject: posterSubjectEnvelope(subject),
     approvalRequestId: id,
     ts: cell(row.created_at),
   };

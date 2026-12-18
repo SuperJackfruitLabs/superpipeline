@@ -57,6 +57,9 @@ importers:
       '@superjackfruitlabs/treaty-ecosystem-identity':
         specifier: 0.0.31
         version: 0.0.31
+      '@superjackfruitlabs/treaty-matrix-events':
+        specifier: 0.0.31
+        version: 0.0.31
       '@superpipeline/agent-sdk':
         specifier: workspace:*
         version: link:../../packages/agent-sdk
@@ -1197,6 +1200,9 @@ packages:
 
   '@superjackfruitlabs/treaty-event-schemas@0.0.31':
     resolution: {integrity: sha512-BA0bz8AwxjAMYch2350evFExezBiVxDU/A+MjUHUp9xMo1rOswmXgZI/mG1wYACtRN75XWQniONaXSrG8xIOEA==}
+
+  '@superjackfruitlabs/treaty-matrix-events@0.0.31':
+    resolution: {integrity: sha512-CrZrrvicJDn77DXA8UcH2lQh3e1XpBsaH033KKwPNFKVlCIjznhP/NzanyAqYI/MHH3vr6Vtmb6p8atRSvsVgQ==}
 
   '@superjackfruitlabs/vibekit-ui@0.0.21':
     resolution: {integrity: sha512-Ghsv/ZpjhnzrZsX7cZVeM0rRAFw9ol8cAgAWdswXA9AE4Zsn1jxEb9KAkIS0S5nDnLUv6a9Y/XzMc+wutgvltQ==}
@@ -3322,6 +3328,8 @@ snapshots:
       jose: 6.2.12
 
   '@superjackfruitlabs/treaty-event-schemas@0.0.31': {}
+
+  '@superjackfruitlabs/treaty-matrix-events@0.0.31': {}
 
   '@superjackfruitlabs/vibekit-ui@0.0.21(@internationalized/date@3.12.2)(@sveltejs/kit@2.66.0(@opentelemetry/api@1.9.1)(@sveltejs/vite-plugin-svelte@7.1.2(svelte@5.56.3)(vite@8.0.16(@types/node@22.20.2)(esbuild@0.28.1)(jiti@2.7.0)(yaml@2.9.0)))(svelte@5.56.3)(typescript@6.0.3)(vite@8.0.16(@types/node@22.20.2)(esbuild@0.28.1)(jiti@2.7.0)(yaml@2.9.0)))(svelte@5.56.3)':
     dependencies:

@@ -265,7 +265,7 @@ export function createDecisionTables(sql: SqlStorage): void {
     // column already exists
   }
   // A broker's approval request (charter: waiting cards and broker approvals reach chat §3): a
-  // board-level question with a `stk-capability/v1` subject, tied to no card or run. Idempotent on
+  // board-level question with a `stk-capability/v1` or `access-request/v1` subject, tied to no card or run. Idempotent on
   // the requesting principal's own id, so a retried create returns the same record and one
   // principal's id can never collide with another's.
   sql.exec(

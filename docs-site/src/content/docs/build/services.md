@@ -31,7 +31,8 @@ whoever asks.
 | `gates:read` | read a board's pending gates and one gate, the manual deliveries still owed a link, the cards waiting on a person, and a card's checks |
 | `dispatch:read` | read who could claim a card, and why not (the eligibility read); read every agent's load; read a board's scheduling |
 | `dispatch:reserve` | reserve a card for one agent and clear the reservation; set a board's placement window |
-| `approval-requests:write` | create a broker approval request |
+| `approval-requests:write` | create a broker approval request (an `stk-capability/v1` subject) |
+| `access-requests:write` | create an agent's access request (an `access-request/v1` subject), and read any approval request back |
 | `approval-requests:read` | read a broker approval request's decision back |
 | `approvals:read` | confirm that a publication's approval is in force, for the exact request |
 | `approvals:write` | record the live URL of a publication made under an automatic approval |
@@ -101,9 +102,16 @@ changes a board that has no placement service.
 
 A tool broker asks a person to approve an action that belongs to no card:
 
-- `POST /v1/boards/:boardId/approval-requests` (`approval-requests:write`) creates the request;
-- `GET /v1/boards/:boardId/approval-requests/:approvalRequestId` (`approval-requests:read` or
-  `approval-requests:write`) reads its decision back.
+- `POST /v1/boards/:boardId/approval-requests` creates the request: `approval-requests:write` for an
+  `stk-capability/v1` subject, `access-requests:write` for an `access-request/v1` one. A credential
+  holding only the other scope is refused with `FORBIDDEN`, so a broker cannot post an access request;
+- `GET /v1/boards/:boardId/approval-requests/:approvalRequestId` (`approval-requests:read`,
+  `approval-requests:write` or `access-requests:write`) reads its decision back.
+
+An access request is an agent asking for access to a resource, posted by the sign-in service for a
+workspace owner or admin to decide. Its question offers `Grant access` (`allow_once`, owner or admin
+only) and `Deny`; a broker request offers `Allow once` and `Deny`. Both are answered with the
+subject's `id` and `digest`, and neither is decided by the service that posted it.
 
 The request reaches people as a question (`elicitation.pending`), through a carrier holding
 `approval-requests:relay`.

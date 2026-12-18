@@ -92,7 +92,7 @@ Another product acting for a workspace (a library ingesting cards, a chat carrie
 service, a publisher) sends a token from the sign-in service whose principal kind is `service`.
 SuperPipeline verifies it offline, maps its organization to a workspace, and reads its **scopes**:
 `cards:read`, `push:write`, `approval-requests:relay`, `gates:read`, `dispatch:read`,
-`dispatch:reserve`, `approval-requests:write`, `approval-requests:read`, `approvals:read`,
+`dispatch:reserve`, `approval-requests:write`, `access-requests:write`, `approval-requests:read`, `approvals:read`,
 `approvals:write` and `evidence:read`. Each opens a few named routes on that workspace's boards and
 nothing else; a service never decides a gate or changes a board. See [Services](/build/services/)
 for what each scope reaches.

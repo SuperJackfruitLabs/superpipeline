@@ -317,6 +317,11 @@ export const APPROVALS_WRITE = 'approvals:write';
 export const PUSH_WRITE = 'push:write';
 /** Create a broker approval request (SuperToolkit's write credential). */
 export const APPROVAL_REQUESTS_WRITE = 'approval-requests:write';
+/**
+ * Post an agent's access request (Accounts' credential). A separate scope from the broker's, so a broker
+ * credential cannot post one and an access credential cannot post a broker's approval request.
+ */
+export const ACCESS_REQUESTS_WRITE = 'access-requests:write';
 /** Read a broker approval request's decision back (SuperToolkit's read credential). */
 export const APPROVAL_REQUESTS_READ = 'approval-requests:read';
 /**

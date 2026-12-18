@@ -281,7 +281,8 @@ describe('the public surface, named in the docs (a ratchet)', () => {
     expect(s.events.length).toBeGreaterThan(75);
     expect(s.events).toContain('card.reserved');
     expect(s.events).toContain('card.ready');
-    expect(s.scopes).toHaveLength(11);
+    expect(s.scopes).toHaveLength(12);
+    expect(s.scopes).toContain('access-requests:write');
     expect(s.scopes).toContain('dispatch:reserve');
   });
 
