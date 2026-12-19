@@ -14,6 +14,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Entries g
 
 ## Unreleased
 
+## v0.0.44 — 2026-12-20
+
 - **`supi access` lists and decides agents' access requests from a terminal.** `supi access <boardId>` lists the board's pending approval requests whose subject is `access-request/v1` (who asked, system, resource, access, hours, card, reason, decide-by, the `acr_` and `apr_` ids); `supi access <boardId> <apr_…>` prints one request's full preview with its subject id and digest; `--grant` or `--deny` prints that preview and then answers on the question answer route, binding the subject id and digest from the same read. A request whose preview was cut is not granted from the CLI. Granting still needs a workspace owner or admin, and an agent credential still cannot answer. Broker (`stk-capability/v1`) approvals are not listed.
 
 ## v0.0.43 — 2026-12-18
