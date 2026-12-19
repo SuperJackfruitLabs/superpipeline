@@ -71,6 +71,8 @@ Approval gates:
                                      reject a gate
   supi request-changes <boardId> <gateId> --comment "what to change"
                                      send the card back for rework, saying what to change
+  supi access <boardId> [<approvalRequestId>] [--grant] [--deny]
+                                     agents' access requests: list, inspect, grant or deny
 
 Links between cards:
   supi link add <boardId> <fromCardId> <toCardId> --kind blocks|relates|parent|supersedes
@@ -293,7 +295,7 @@ exports[`supi commands against a fake API, pinned > supi 012 skill 1`] = `
   "exit": 0,
   "requests": [],
   "stderr": "",
-  "stdout": "sha256 51b9d8892c94592de3907f42998eb660cc7cb1a16cda19e19028da3b10469565 (11015 chars)",
+  "stdout": "sha256 9c2b523537484d4db5a4685a97b0bba51b3ef03d005e3f30cb43e1db3d3fc0cc (11189 chars)",
 }
 `;
 
@@ -3782,6 +3784,8 @@ Approval gates:
                                      reject a gate
   supi request-changes <boardId> <gateId> --comment "what to change"
                                      send the card back for rework, saying what to change
+  supi access <boardId> [<approvalRequestId>] [--grant] [--deny]
+                                     agents' access requests: list, inspect, grant or deny
 
 Links between cards:
   supi link add <boardId> <fromCardId> <toCardId> --kind blocks|relates|parent|supersedes
@@ -3922,6 +3926,8 @@ Approval gates:
                                      reject a gate
   supi request-changes <boardId> <gateId> --comment "what to change"
                                      send the card back for rework, saying what to change
+  supi access <boardId> [<approvalRequestId>] [--grant] [--deny]
+                                     agents' access requests: list, inspect, grant or deny
 
 Links between cards:
   supi link add <boardId> <fromCardId> <toCardId> --kind blocks|relates|parent|supersedes
@@ -4062,6 +4068,8 @@ Approval gates:
                                      reject a gate
   supi request-changes <boardId> <gateId> --comment "what to change"
                                      send the card back for rework, saying what to change
+  supi access <boardId> [<approvalRequestId>] [--grant] [--deny]
+                                     agents' access requests: list, inspect, grant or deny
 
 Links between cards:
   supi link add <boardId> <fromCardId> <toCardId> --kind blocks|relates|parent|supersedes
@@ -4128,6 +4136,56 @@ moves cards, and it lives minutes — so point the FILE at something that keeps 
 What you may do is your role in the workspace, which the server decides — not this command.
 A refusal comes back as a 403 and is printed as it arrives. Exit status: 0 on success, 1 otherwise.
 Reference: https://docs.superpipeline.dev/reference/cli/
+",
+}
+`;
+
+exports[`supi help, pinned > supi access --help 1`] = `
+{
+  "exit": 0,
+  "requests": [],
+  "stderr": "",
+  "stdout": "supi access <boardId> [<approvalRequestId>] [--grant] [--deny]
+
+An agent asks for repository access with stk access request; the workspace hosts the ask on a
+board as an approval request (apr_…) whose subject is access-request/v1. With only <boardId>,
+lists the board's pending access requests: who asked, for which system, resource and access, for
+how long, on which card, why, and by when it must be decided. With an <approvalRequestId>,
+prints that request's full preview, every field as the workspace wrote it, with its subject id
+and digest.
+
+--grant or --deny prints the same preview, then answers, binding the subject id and digest from
+that one read: what is granted is what was shown, never a subject read again afterwards. A
+request whose preview was cut is not granted from here. The server refuses an answer whose
+subject no longer matches, or that comes after the request expired. Only access requests are
+listed; a broker's stk-capability/v1 approvals are not.
+
+Arguments:
+  <boardId>             the board, as brd_… (see supi boards)
+  <approvalRequestId>   one request, as apr_… (see supi access <boardId>). Without it, every
+                        pending access request is listed
+
+Flags:
+  --grant                     grant the request after printing its full preview, bound to the
+                              exact subject shown. Default: off: only show the request.
+  --deny                      deny the request after printing its full preview, bound to the
+                              exact subject shown. Default: off: only show the request.
+
+Who may run it:
+  a person: viewer or above in the workspace
+  an agent token: refused
+  Granting needs a workspace owner or admin, denying member or above; the server decides both.
+    An agent token is shown no approval requests and cannot answer one.
+
+Calls:
+  GET /v1/boards/:boardId/elicitations/pending
+  POST /v1/boards/:boardId/elicitations/:approvalRequestId/answer
+
+Examples:
+  supi access brd_8f2c…
+  supi access brd_8f2c… apr_51d0…
+  supi access brd_8f2c… apr_51d0… --grant
+  supi access brd_8f2c… apr_51d0… --deny
 ",
 }
 `;
@@ -4990,6 +5048,8 @@ Approval gates:
                                      reject a gate
   supi request-changes <boardId> <gateId> --comment "what to change"
                                      send the card back for rework, saying what to change
+  supi access <boardId> [<approvalRequestId>] [--grant] [--deny]
+                                     agents' access requests: list, inspect, grant or deny
 
 Links between cards:
   supi link add <boardId> <fromCardId> <toCardId> --kind blocks|relates|parent|supersedes
@@ -5130,6 +5190,8 @@ Approval gates:
                                      reject a gate
   supi request-changes <boardId> <gateId> --comment "what to change"
                                      send the card back for rework, saying what to change
+  supi access <boardId> [<approvalRequestId>] [--grant] [--deny]
+                                     agents' access requests: list, inspect, grant or deny
 
 Links between cards:
   supi link add <boardId> <fromCardId> <toCardId> --kind blocks|relates|parent|supersedes
@@ -5196,6 +5258,56 @@ moves cards, and it lives minutes — so point the FILE at something that keeps 
 What you may do is your role in the workspace, which the server decides — not this command.
 A refusal comes back as a 403 and is printed as it arrives. Exit status: 0 on success, 1 otherwise.
 Reference: https://docs.superpipeline.dev/reference/cli/
+",
+}
+`;
+
+exports[`supi help, pinned > supi help access 1`] = `
+{
+  "exit": 0,
+  "requests": [],
+  "stderr": "",
+  "stdout": "supi access <boardId> [<approvalRequestId>] [--grant] [--deny]
+
+An agent asks for repository access with stk access request; the workspace hosts the ask on a
+board as an approval request (apr_…) whose subject is access-request/v1. With only <boardId>,
+lists the board's pending access requests: who asked, for which system, resource and access, for
+how long, on which card, why, and by when it must be decided. With an <approvalRequestId>,
+prints that request's full preview, every field as the workspace wrote it, with its subject id
+and digest.
+
+--grant or --deny prints the same preview, then answers, binding the subject id and digest from
+that one read: what is granted is what was shown, never a subject read again afterwards. A
+request whose preview was cut is not granted from here. The server refuses an answer whose
+subject no longer matches, or that comes after the request expired. Only access requests are
+listed; a broker's stk-capability/v1 approvals are not.
+
+Arguments:
+  <boardId>             the board, as brd_… (see supi boards)
+  <approvalRequestId>   one request, as apr_… (see supi access <boardId>). Without it, every
+                        pending access request is listed
+
+Flags:
+  --grant                     grant the request after printing its full preview, bound to the
+                              exact subject shown. Default: off: only show the request.
+  --deny                      deny the request after printing its full preview, bound to the
+                              exact subject shown. Default: off: only show the request.
+
+Who may run it:
+  a person: viewer or above in the workspace
+  an agent token: refused
+  Granting needs a workspace owner or admin, denying member or above; the server decides both.
+    An agent token is shown no approval requests and cannot answer one.
+
+Calls:
+  GET /v1/boards/:boardId/elicitations/pending
+  POST /v1/boards/:boardId/elicitations/:approvalRequestId/answer
+
+Examples:
+  supi access brd_8f2c…
+  supi access brd_8f2c… apr_51d0…
+  supi access brd_8f2c… apr_51d0… --grant
+  supi access brd_8f2c… apr_51d0… --deny
 ",
 }
 `;

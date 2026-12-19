@@ -228,3 +228,101 @@ export function renderStale(value: unknown): string {
   }
   return blocks.join("\n") + tail;
 }
+
+/** One preview block, as the board carries a subject's preview. */
+export type PreviewBlock = { type: "text"; label?: string; text: string } | { type: "field"; label: string; value: string } | { type: "link"; label: string; url: string };
+
+/** A pending access request, as the board's pending-questions read carries it. */
+export interface PendingAccessRequest {
+  approvalRequestId: string;
+  agentId?: string;
+  question?: string;
+  ts?: string;
+  options?: { id: string; label?: string; meaning?: string; requires?: string }[];
+  approvalSubject: {
+    id: string;
+    digest: string;
+    schema: string;
+    revision?: number;
+    expiresAt?: string | null;
+    preview?: PreviewBlock[];
+    previewComplete?: boolean;
+  };
+}
+
+function blockLabel(b: PreviewBlock): string {
+  return b.label ?? "";
+}
+
+function blockValue(b: PreviewBlock): string {
+  return b.type === "field" ? b.value : b.type === "link" ? b.url : b.text;
+}
+
+/** The preview's blocks as aligned `label  value` lines; `full` keeps every line of a text block. */
+function previewLines(blocks: PreviewBlock[], full: boolean): string[] {
+  const width = Math.max(0, ...blocks.map((b) => blockLabel(b).length));
+  return blocks.flatMap((b) => {
+    const head = `${PAD}${blockLabel(b).padEnd(width)}  `;
+    if (!full) return [`${head}${gist(blockValue(b))}`];
+    const [first = "", ...more] = blockValue(b).split("\n");
+    return [`${head}${first}`, ...more.map((l) => `${"".padEnd(head.length)}${l}`)];
+  });
+}
+
+/** `supi access <boardId>`: each pending access request, its preview a line per field. */
+export function renderAccessRequests(value: unknown, boardId: string): string {
+  const requests = list<PendingAccessRequest>(value, "accessRequests");
+  if (requests.length === 0) return "No access requests waiting.";
+  return requests
+    .map((r) =>
+      [
+        `${r.approvalSubject.id}  ${r.approvalRequestId}`,
+        ...previewLines(r.approvalSubject.preview ?? [], false),
+        ...(r.approvalSubject.previewComplete === true ? [] : [`${PAD}(preview cut: not everything this would grant is shown, so it cannot be granted from here)`]),
+        `${PAD}supi access ${boardId} ${r.approvalRequestId} --grant | --deny`,
+      ].join("\n"),
+    )
+    .join("\n\n");
+}
+
+/** `supi access <boardId> <apr_…>`: one request, every field verbatim, and the subject it binds. */
+export function renderAccessRequest(r: PendingAccessRequest, boardId: string): string {
+  const s = r.approvalSubject;
+  const lines = [`Access request ${s.id}  (approval ${r.approvalRequestId})`];
+  if (r.question) lines.push("", r.question);
+  lines.push("", ...previewLines(s.preview ?? [], true), "");
+  lines.push(
+    `${PAD}requested by   ${r.agentId ?? "?"}`,
+    `${PAD}asked at       ${r.ts ?? "?"}`,
+    `${PAD}expires at     ${s.expiresAt ?? "never"}`,
+    `${PAD}subject        ${s.schema} ${s.id} revision ${s.revision ?? "?"}`,
+    `${PAD}digest         ${s.digest}`,
+    `${PAD}preview        ${s.previewComplete === true ? "complete" : "cut: not everything this would grant is shown, so it cannot be granted from here"}`,
+    "",
+    `${PAD}supi access ${boardId} ${r.approvalRequestId} --grant | --deny`,
+  );
+  return lines.join("\n");
+}
+
+/** The answer route's response: `{ approvalRequest }` after a grant or a denial. */
+export function renderAccessDecision(value: unknown): string {
+  const a = member(value, "approvalRequest");
+  const decider = member(a, "decidedBy");
+  const principal = str(decider?.principalId);
+  const label = str(decider?.label) ?? principal;
+  const by = label ? `${label}${principal && principal !== label ? ` (${principal})` : ""}` : "nobody";
+  const at = str(a?.decidedAt);
+  return [`${str(a?.approvalRequestId) ?? "?"}  ${str(a?.state) ?? "?"}`, `${PAD}decided by ${by}${at ? ` at ${at}` : ""}`].join("\n");
+}
+
+/** A non-empty string, or null. */
+function str(v: unknown): string | null {
+  return typeof v === "string" && v !== "" ? v : null;
+}
+
+/** `value[key]` when both are plain objects, else null: reading a response without asserting its shape. */
+function member(value: unknown, key: string): Record<string, unknown> | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  const inner: unknown = Object.getOwnPropertyDescriptor(value, key)?.value;
+  return typeof inner === "object" && inner !== null && !Array.isArray(inner) ? Object.fromEntries(Object.entries(inner)) : null;
+}

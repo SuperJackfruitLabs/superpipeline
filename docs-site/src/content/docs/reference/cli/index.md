@@ -74,6 +74,7 @@ The verb comes first. Flags may be written `--name value` or `--name=value`, any
 | [`supi delivery`](/reference/cli/gates/#supi-delivery) | update delivery of an approved frozen post |
 | [`supi reject`](/reference/cli/gates/#supi-reject) | reject a gate |
 | [`supi request-changes`](/reference/cli/gates/#supi-request-changes) | send the card back for rework, saying what to change |
+| [`supi access`](/reference/cli/gates/#supi-access) | agents' access requests: list, inspect, grant or deny |
 
 ### Links between cards
 

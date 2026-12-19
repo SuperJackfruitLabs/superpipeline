@@ -101,10 +101,17 @@ supi gates <boardId>                  # approval gates waiting on a human
 supi approve <boardId> <gateId> [--comment "why"]
 supi reject <boardId> <gateId> [--comment "why"]
 supi request-changes <boardId> <gateId> --comment "what to change"
+supi access <boardId>                 # agents' access requests waiting on an owner or admin
+supi access <boardId> <apr_…>         # one request's full preview, with its subject digest
+supi access <boardId> <apr_…> --grant | --deny
 ```
 
 `request-changes` requires a comment. "Changes requested" with nothing said is a card nobody can
 act on.
+
+`access --grant` and `--deny` print the request's full preview first, then answer bound to the
+subject id and digest from that same read, so what is granted is what was shown. Only a workspace
+owner or admin can grant; a request whose preview was cut is not granted from the CLI.
 
 ## Moving work
 

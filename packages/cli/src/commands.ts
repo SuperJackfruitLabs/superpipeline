@@ -24,6 +24,7 @@ import { BOARDS_COMMANDS } from "./commands/boards.ts";
 import { CARDS_COMMANDS } from "./commands/cards.ts";
 import { COMMENTS_COMMANDS } from "./commands/comments.ts";
 import { GATES_COMMANDS } from "./commands/gates.ts";
+import { ACCESS_COMMANDS } from "./commands/access.ts";
 import { LINKS_COMMANDS } from "./commands/links.ts";
 import { LABELS_COMMANDS } from "./commands/labels.ts";
 import { PROJECTS_COMMANDS } from "./commands/projects.ts";
@@ -73,10 +74,11 @@ export const GROUPS: GroupSpec[] = [
     id: "gates",
     title: "Approval gates",
     label: "Gates",
-    description: "supi gates, approve, reject and request-changes.",
+    description: "supi gates, approve, delivery, reject, request-changes and access.",
     intro:
       "What is waiting on a human, and deciding it. Deciding a gate is the human half of the control pair: " +
-      "an agent credential is refused on every decision verb, whatever scopes it carries.",
+      "an agent credential is refused on every decision verb, whatever scopes it carries. `access` lists and decides " +
+      "agents' requests for repository access, which only a workspace owner or admin may grant.",
   },
   {
     id: "links",
@@ -131,6 +133,7 @@ export const COMMANDS: CommandSpec[] = [
   ...CARDS_COMMANDS,
   ...COMMENTS_COMMANDS,
   ...GATES_COMMANDS,
+  ...ACCESS_COMMANDS,
   ...LINKS_COMMANDS,
   ...LABELS_COMMANDS,
   ...PROJECTS_COMMANDS,

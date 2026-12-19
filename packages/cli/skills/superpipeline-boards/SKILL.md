@@ -57,7 +57,9 @@ Changes shared state (ask first):
 `supi label rm`, `supi project add`, `supi project rm`, `supi milestone add`,
 `supi milestone rm`, `supi schedule add`, `supi schedule rm`, `supi schedule pause`,
 `supi schedule resume`, `supi agent create`, `supi agent mint-token`, `supi agent queueing`,
-`supi capability define`, `supi forge <host>|none`.
+`supi capability define`, `supi forge <host>|none`, `supi access` (with `--grant` or `--deny`; a person's
+verb: an agent is shown no access requests and cannot answer one, so ask for access with
+`stk access request` instead).
 
 Local only (change this machine, not the workspace): `supi login`, `supi logout`, `supi update`,
 `supi skill install`.

@@ -30,6 +30,7 @@ import { runBoards, runBoard, runSetStale, runSetStages, runSetStage, runTemplat
 import { runCard, runCardLabel, runMove, runResume, runStale, runLog, runArchive, runCreateCard, runEditCard } from "./commands/cards.ts";
 import { runComment, runComments } from "./commands/comments.ts";
 import { runGates, runDecideGate, runApproveGate, runDelivery } from "./commands/gates.ts";
+import { runAccess } from "./commands/access.ts";
 import { runLink } from "./commands/links.ts";
 import { runLabel } from "./commands/labels.ts";
 import { runProject, runMilestone } from "./commands/projects.ts";
@@ -132,6 +133,9 @@ async function main(argv: string[]): Promise<void> {
 
     case "delivery":
       return runDelivery(args);
+
+    case "access":
+      return runAccess(args);
 
     case "log":
       return runLog(args);
