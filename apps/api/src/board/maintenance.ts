@@ -40,7 +40,7 @@ export async function importFixture(deps: MaintenanceDeps, board: FixtureBoard):
   if (deps.env.FIXTURE_IMPORT !== 'true') return { ok: false, code: 'FIXTURE_IMPORT_DISABLED' };
   const TABLES = ['meta', 'cards', 'runs', 'activities', 'events', 'usage_records', 'notifications', 'gates', 'approval_subjects',
     'approval_delivery_events', 'strict_decision_requests', 'elicitations', 'card_references', 'card_links', 'card_comments', 'schedules', 'profiles',
-    'push_configs', 'push_deliveries', 'run_reports', 'webhook_deliveries'] as const;
+    'push_configs', 'push_deliveries', 'run_reports', 'webhook_deliveries', 'approval_requests'] as const;
   const columns = (t: string) => new Set((deps.sql.exec(`PRAGMA table_info(${t})`).toArray() as Array<{ name: string }>).map((r) => r.name));
   const insert = (table: string, rows: Array<Record<string, unknown>>) => {
     const known = columns(table);
@@ -69,6 +69,7 @@ export async function importFixture(deps: MaintenanceDeps, board: FixtureBoard):
       insert('card_links', board.links);
       insert('card_comments', board.comments);
       insert('usage_records', board.usage ?? []);
+      insert('approval_requests', board.approvalRequests ?? []);
     });
   } catch (e) {
     if (e instanceof FixtureColumnError) return { ok: false, code: 'UNKNOWN_COLUMN', detail: e.message };

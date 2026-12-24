@@ -10,7 +10,7 @@
 import type { APIRequestContext, Page } from '@playwright/test';
 import type { Card } from '../../src/lib/api';
 import {
-  realisticWorkspace, usageTokens, REALISTIC_CARD_CAP_USD, REALISTIC_MODEL, REALISTIC_NOW_MS, REALISTIC_TENANT, REALISTIC_USER,
+  realisticAccessRequests, realisticWorkspace, usageTokens, REALISTIC_CARD_CAP_USD, REALISTIC_MODEL, REALISTIC_NOW_MS, REALISTIC_TENANT, REALISTIC_USER,
 } from '../../src/lib/fixtures/realistic';
 import type { FixtureBoard, Row, World } from '../visual/fixture/types';
 import { API } from './seed';
@@ -37,8 +37,25 @@ const returnStage = (stages: Array<{ key: string; order: number }>, key: string)
   return sorted[Math.max(0, sorted.findIndex((s) => s.key === key) - 1)]?.key ?? key;
 };
 
-/** The workspace as the fixture route takes it. */
-export function realisticWorld(): World {
+/**
+ * The fixture's access requests as `approval_requests` rows, in the subject's stored (posted) spelling.
+ * Their expiry is a week from the real now, not the fixture's: the board drops an expired request
+ * from its pending read by the server's own clock.
+ */
+function accessRequestRows(boardId: string): Row[] {
+  const expires = iso(Date.now() + 7 * 86_400_000);
+  return (realisticAccessRequests()[boardId] ?? []).map((r) => {
+    const s = r.approvalSubject;
+    return {
+      id: r.approvalRequestId, request_id: s.id, requested_by: r.agentId ?? '', question: r.question ?? '', status: 'pending', created_at: r.ts ?? SETUP,
+      decided_option: null, decided_by: null, decided_by_label: null, decided_at: null,
+      subject_json: JSON.stringify({ schema: s.schema, id: s.id, digest: s.digest, revision: 1, expires_at: expires, preview: s.preview ?? [], preview_complete: s.previewComplete === true }),
+    };
+  });
+}
+
+/** The workspace as the fixture route takes it; `accessRequests` adds the fixture's access requests to their boards. */
+export function realisticWorld(opts: { accessRequests?: boolean } = {}): World {
   const w = realisticWorkspace();
   const dos: Record<string, FixtureBoard> = {};
   for (const b of w.boards) {
@@ -75,6 +92,7 @@ export function realisticWorld(): World {
     dos[id] = {
       meta: { staleEnabled: b.stale?.enabled === false ? '0' : '1', staleAfterHours: String(b.stale?.afterHours ?? 24), budgetCardUsdCap: String(REALISTIC_CARD_CAP_USD) },
       cards, runs, usage, activities: [], events: [], approvalSubjects: [], references: [], links: [], comments: [],
+      ...(opts.accessRequests ? { approvalRequests: accessRequestRows(id) } : {}),
       gates: b.gates.map((g) => ({
         id: g.id, card_id: g.cardId, stage_key: g.stageKey, return_stage_key: returnStage(b.stages, g.stageKey), status: g.status, decision: null, comment: null,
         produced_by: g.producedBy, decided_by: null, decided_via: null, options_json: JSON.stringify(g.options), created_at: b.cards.find((c) => c.id === g.cardId)?.stageSince ?? SETUP,
@@ -107,8 +125,8 @@ export function realisticWorld(): World {
 }
 
 /** Replace the `tnt_realistic` tenant with the realistic workspace. Returns its board ids, in fixture order. */
-export async function seedRealistic(request: APIRequestContext): Promise<{ boardIds: string[] }> {
-  const world = realisticWorld();
+export async function seedRealistic(request: APIRequestContext, opts: { accessRequests?: boolean } = {}): Promise<{ boardIds: string[] }> {
+  const world = realisticWorld(opts);
   const res = await request.post(`${API}/v1/dev/fixture`, { data: world, headers: { 'Content-Type': 'application/json' } });
   if (!res.ok()) throw new Error(`realistic fixture import failed: ${res.status()} ${await res.text()}`);
   return { boardIds: world.boards.map((b) => b.id) };

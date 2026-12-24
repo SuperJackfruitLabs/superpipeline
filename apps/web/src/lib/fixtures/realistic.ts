@@ -19,6 +19,7 @@
  * No runtime imports: the e2e seed loads this file outside the app's module graph.
  */
 import type { AgentSummary, BoardSnapshot, Card, Elicitation, Gate, Notification, Stage, UsageSummary } from '$lib/api';
+import type { PendingAccessRequest } from '$lib/api/access-requests';
 
 export const REALISTIC_NOW = '2026-11-18T09:00:00.000Z';
 export const REALISTIC_NOW_MS = Date.parse(REALISTIC_NOW);
@@ -316,5 +317,60 @@ export function realisticWorkspace(): {
       [ids.marketing]: notificationsFor(mCards, MARKETING_STAGES, NOTIFICATION_COUNTS.marketing, 23),
     },
     usage: Object.fromEntries(boards.map((b) => [b.boardId ?? '', usageFor(b.cards)])),
+  };
+}
+
+// ---------- access requests ----------
+const ACCESS_OPTIONS: PendingAccessRequest['options'] = [
+  { id: 'allow_once', label: 'Grant access', meaning: 'approve', requires: 'workspace-admin' },
+  { id: 'deny', label: 'Deny', meaning: 'reject' },
+];
+
+/**
+ * Agents' access requests, as each board's pending-questions read carries them (the workspace posts
+ * them as `access-request/v1` approval requests, with the preview fields it writes). Planning &
+ * Roadmap holds one whose preview is complete; Developer Experience one whose preview was cut, so it
+ * cannot be granted from the web. Not in `realisticWorkspace()`: a page sees them only when a test
+ * or the e2e seed asks for them, so the Inbox's other counts and budgets stay as they were.
+ */
+export function realisticAccessRequests(): Record<string, PendingAccessRequest[]> {
+  const ids = REALISTIC_BOARD_IDS;
+  const decideBy = new Date(REALISTIC_NOW_MS + 26 * 3_600_000).toISOString();
+  const request = (n: number, agent: string, resource: string, access: string, hours: number, card: { type: 'field'; value: string } | { type: 'link'; url: string }, reason: string, askedHoursAgo: number, previewComplete: boolean): PendingAccessRequest => {
+    const id = `acr_${String(n).padStart(16, '0')}`;
+    const principal = `prn_rl_${agent.replace(/-/g, '_')}`;
+    return {
+      approvalRequestId: `apr_rl_access_${n}`,
+      agentId: principal,
+      question: `Grant ${agent} ${access} on github:${resource} for ${hours}h?`,
+      ts: ago(askedHoursAgo),
+      options: ACCESS_OPTIONS,
+      approvalSubject: {
+        id, digest: `sha256:${String(n).repeat(64).slice(0, 64)}`, schema: 'access-request/v1', revision: 1, expiresAt: decideBy,
+        preview: [
+          { type: 'field', label: 'Agent', value: `${agent} (${principal})` },
+          { type: 'field', label: 'System', value: 'github' },
+          { type: 'field', label: 'Resource', value: resource },
+          { type: 'field', label: 'Access', value: access },
+          { type: 'field', label: 'For', value: `${hours} hours after approval` },
+          card.type === 'link' ? { type: 'link', label: 'Card', url: card.url } : { type: 'field', label: 'Card', value: card.value },
+          { type: 'field', label: 'Requested via', value: 'supertoolkit' },
+          { type: 'field', label: 'Decide by', value: decideBy },
+          { type: 'field', label: 'Request id', value: id },
+          { type: 'text', label: 'Reason', text: reason },
+        ],
+        previewComplete,
+      },
+    };
+  };
+  return {
+    [ids.planning]: [
+      request(1, 'coder-kai', 'acme/estate', 'read', 1, { type: 'field', value: 'plan 7 proof 4' },
+        'plan 7 end-to-end proof: the runbook check reads the estate repository once, then the access lapses. Nothing is written.', 2.5, true),
+    ],
+    [ids.devex]: [
+      request(2, 'integration-ian', 'acme/api', 'read, write', 24, { type: 'link', url: 'https://work.example/c/crd_rl_devex_reported_1' },
+        'Fix the flaky login test.\nNeeds a branch push to rerun CI on the fix.', 0.5, false),
+    ],
   };
 }

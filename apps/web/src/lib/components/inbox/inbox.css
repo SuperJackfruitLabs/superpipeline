@@ -76,6 +76,19 @@
 .ib-said__s { display: inline-flex; align-items: center; min-height: 44px; color: var(--vk-color-muted); font: var(--vk-type-meta); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .ib-said__p { margin: 0; max-width: 72ch; white-space: pre-wrap; overflow-wrap: anywhere; }
 
+/* Access requests: the headline is plain text (no card to open), the reason held to two lines, the preview a
+   label/value list, and Deny and Grant side by side at the row's end. */
+.ib-access__reason { display: -webkit-box; margin: 0; max-width: 72ch; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow-wrap: anywhere; }
+.ib-access__k { color: var(--vk-color-muted); }
+.ib-access__card { color: inherit; text-underline-offset: 3px; }
+.ib-access__card:focus-visible, .ib-access__dl a:focus-visible { outline: 2px solid var(--vk-color-primary); outline-offset: 2px; }
+.ib-access__dl { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: 4px var(--vk-space-3); margin: 0 0 var(--vk-space-2); font: var(--vk-type-meta); }
+.ib-access__dl dt { color: var(--vk-color-muted); }
+.ib-access__dl dd { margin: 0; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ib-access__dl a { color: inherit; text-underline-offset: 3px; }
+.ib-access__outcome { margin: 0; font: var(--vk-type-meta); font-weight: 600; }
+.ib-access__acts { gap: var(--vk-space-2); flex-wrap: wrap; }
+
 /* Resume's note form, under its row. */
 .ib-resume { display: grid; gap: var(--vk-space-3); padding: var(--vk-space-3) 0; min-width: 0; }
 .ib-field { display: grid; gap: 6px; min-width: 0; max-width: 100%; font: var(--vk-type-meta); }
@@ -103,6 +116,10 @@
   .ib-row__t a { display: inline-flex; align-items: center; min-height: 44px; margin-block: -10px; }
   .ib-row, .ib-row--run, .ib-row--act { grid-template-columns: auto minmax(0, 1fr); }
   .ib-row__act, .ib-cost, .ib-row--act .ib-when { grid-column: 2; justify-content: flex-start; }
+  /* Two answers on a phone: each half the row, each a 44px target. */
+  .ib-access__acts > * { flex: 1 1 0; min-width: 0; min-height: 44px; }
+  .ib-access__dl { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .ib-access__dl dd + dt { margin-top: var(--vk-space-2); }
 }
 
 /* ---- Rows per vibe (the list-row treatment): surfaces and rules, never words ---- */

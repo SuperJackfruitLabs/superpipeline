@@ -28,6 +28,7 @@
   import InboxScope from './InboxScope.svelte';
   import InboxFilterRow from './InboxFilterRow.svelte';
   import InboxGroup from './InboxGroup.svelte';
+  import InboxAccessGroup from './InboxAccessGroup.svelte';
   import RunningTab from './tabs/RunningTab.svelte';
   import SpendTab from './tabs/SpendTab.svelte';
   import ActivityTab from './tabs/ActivityTab.svelte';
@@ -42,9 +43,12 @@
   /** Every group before the filters: the chips' counts. */
   const allGroups = $derived(inboxGroups(store.needs.map((r) => r.item)));
   const rows = $derived(new Map(store.needs.map((r) => [r.item.cardId, r])));
+  /** Agents' access requests: their own group, first, when any wait. */
+  const accessRows = $derived(store.accessRows);
+  const boardName = (id: string) => app.boards.find((b) => b.id === id)?.name ?? '';
   const dash = '–';
   const items = $derived<{ value: InboxTab; label: string; count: number | string }[]>([
-    { value: 'needs', label: 'Needs you', count: loading ? dash : store.needs.length },
+    { value: 'needs', label: 'Needs you', count: loading ? dash : store.needs.length + accessRows.length },
     { value: 'running', label: 'Running', count: loading ? dash : store.running.length },
     { value: 'spend', label: 'Spend', count: loading ? dash : usd(store.spend.total) },
     { value: 'activity', label: 'Activity', count: loading ? dash : store.unread },
@@ -154,9 +158,10 @@
     <InboxFilterRow {filters} groups={allGroups} choices={store.filterChoices} id={FILTER_ROW} />
     <section class="ib-needs" aria-labelledby="ib-needs-h">
       <h2 class="vk-visually-hidden" id="ib-needs-h">{NEEDS_HEADING}</h2>
-      {#if groups.length === 0}<p class="ib-why">{store.needs.length === 0 ? NEEDS_NONE : NO_MATCH}</p>{/if}
+      {#if accessRows.length > 0}<InboxAccessGroup rows={accessRows} access={store.access} n={1} {boardName} nowMs={store.nowMs} />{/if}
+      {#if groups.length === 0 && (accessRows.length === 0 || store.needs.length > 0)}<p class="ib-why">{store.needs.length === 0 ? NEEDS_NONE : NO_MATCH}</p>{/if}
       {#each groups as g, i (g.key)}
-        <InboxGroup group={g} n={i + 1} {rows} {store} {ui} />
+        <InboxGroup group={g} n={i + 1 + (accessRows.length > 0 ? 1 : 0)} {rows} {store} {ui} />
       {/each}
     </section>
   {:else if tab === 'running'}

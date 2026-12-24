@@ -14,6 +14,8 @@ export interface FixtureBoard {
   comments: Row[];
   /** `usage_records` rows: what a card spent, which its cost and the budget cap read. Optional: a world without spend omits it. */
   usage?: Row[];
+  /** `approval_requests` rows: broker and access requests hosted on the board. Optional, like `usage`. */
+  approvalRequests?: Row[];
 }
 export interface FixtureWorld {
   tenant: { id: string; slug: string; name: string; forgeHost: string | null; externalId: string | null; externalSource: string | null; createdAt: string };

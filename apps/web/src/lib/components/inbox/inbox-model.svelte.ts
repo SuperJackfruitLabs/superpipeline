@@ -11,7 +11,7 @@
  * by what the person must do, narrowed by `filters`; `headline` is the page's one message.
  */
 import { goto } from '$app/navigation';
-import { tick } from 'svelte';
+import { tick, untrack } from 'svelte';
 import type { Vibe } from '@superjackfruitlabs/vibekit-ui';
 import { app } from '$lib/stores/app.svelte';
 import { appearance } from '$lib/appearance.svelte';
@@ -31,15 +31,18 @@ import type { BoardFeedEvent, Card } from '$lib/api';
 import { liveUpdates } from '$lib/live/live-updates.svelte';
 import { inboxGroups, inboxHeadline, type InboxGroup } from './inbox-groups';
 import { InboxFilters } from './inbox-filters.svelte';
+import { getPendingAccessRequests, type PendingAccessRequest } from '$lib/api/access-requests';
+import { AccessRequests, type AccessRow } from './access-requests.svelte';
 
 /** One board read: what `#applyBoard` sets. */
 interface BoardRead {
   snap: PromiseSettledResult<BoardSnapshot>;
   notes: PromiseSettledResult<Notification[]>;
   usage: PromiseSettledResult<UsageSummary>;
+  access: PromiseSettledResult<PendingAccessRequest[]>;
 }
 
-/** Boards read at once (each is three requests). */
+/** Boards read at once (each is four requests). */
 const LOAD_AT_ONCE = 2;
 
 export const CHOOSE_A_BOARD_FOR_CAPS = 'Choose one board under Show to set its caps.';
@@ -59,6 +62,8 @@ export class InboxStore implements OperateModel {
   #gate: Pending;
   /** The filter row: find, group chips, Agent, Label, Priority and the sort. */
   readonly filters = new InboxFilters();
+  /** Agents' access requests on the boards in scope, read with each board. */
+  readonly access = new AccessRequests((id) => this.#reloadAccess(id));
   /** When a board's read last landed on the page (ISO): the footer's "synced". */
   syncedAt = $state<string | null>(null);
   /** Boards being read again after a live event, and those whose events arrived meanwhile. */
@@ -76,6 +81,8 @@ export class InboxStore implements OperateModel {
   /** Every row, counted or not; the page reads `needs` etc., which stay empty until the counting is done (no rows trickling in). */
   readonly #needsAll = $derived(this.#boards.flatMap((b) => needRows(b, app.agents, sortAttention(itemsFromBoard(b, app.agents, Date.now()), 'stage'), Date.now())));
   get needs(): NeedRow[] { return this.loading ? [] : this.#needsAll; }
+  /** The access requests waiting on the boards in scope (not narrowed by the filters: they are not cards). */
+  get accessRows(): AccessRow[] { return this.loading ? [] : this.access.rows(this.boardIds); }
   readonly #needsUrgentAll = $derived.by(() => {
     const order = sortAttention(this.#needsAll.map((r) => r.item), 'urgency').map((i) => i.id);
     return [...this.#needsAll].sort((a, b) => order.indexOf(a.item.id) - order.indexOf(b.item.id));
@@ -154,6 +161,14 @@ export class InboxStore implements OperateModel {
     $effect(() => {
       const off = app.onScopeEvent((id, event) => this.onBoardEvent(id, event), (id, snapshot) => this.holdsOpening(id, snapshot));
       return () => { off(); app.closeScopeSockets(); };
+    });
+    // The open board's feed is the app's own, so its events never reach onBoardEvent: when the app
+    // applies a fresh read of it, its access requests are read again too.
+    $effect(() => {
+      const at = app.syncedAt;
+      const id = app.boardId;
+      if (!at || !id) return;
+      untrack(() => { if (this.#asked.has(id) && this.boardIds.includes(id)) void this.#reloadAccess(id); });
     });
   }
 
@@ -253,8 +268,8 @@ export class InboxStore implements OperateModel {
   /** Read one board; `live` applies the read through the Live toggle (a feed event), otherwise at once. */
   async #loadBoard(id: string, live = false): Promise<void> {
     // The open board is read too: opening a card on another board makes this one a board like the rest.
-    const [snap, notes, usage] = await Promise.allSettled([getBoard(id), getNotifications(id), getUsage(id, '7d')]);
-    const result: BoardRead = { snap, notes, usage };
+    const [snap, notes, usage, access] = await Promise.allSettled([getBoard(id), getNotifications(id), getUsage(id, '7d'), this.#readAccess(id)]);
+    const result: BoardRead = { snap, notes, usage, access };
     const key = `inbox:board:${id}`;
     // The Show row's chips and the rail's badge count from the workspace's attention list, not from
     // these reads: it is read again with the board, so the two counts never disagree (and, paused,
@@ -274,7 +289,8 @@ export class InboxStore implements OperateModel {
    * Set one board's read. Cards that did not change keep the object they had, so a keyed row keeps
    * its identity (key = card id): the page's keyed rows and their motion show what entered, left or changed.
    */
-  #applyBoard(id: string, { snap, notes, usage }: BoardRead): void {
+  #applyBoard(id: string, { snap, notes, usage, access }: BoardRead): void {
+    this.access.apply(id, access);
     this.#usageError = null;
     if (snap.status === 'fulfilled') {
       const prev = this.#snaps[id];
@@ -295,6 +311,15 @@ export class InboxStore implements OperateModel {
     else this.#usageError = 'try again in a moment';
     this.#settled[id] = true;
     this.syncedAt = new Date().toISOString();
+  }
+  /** One board's access requests; async, so a failure of any kind is a rejection the board's read settles. */
+  async #readAccess(id: string): Promise<PendingAccessRequest[]> {
+    return getPendingAccessRequests(id);
+  }
+  /** Read one board's access requests again and apply them at once (after a decision, or the open board's refresh). */
+  async #reloadAccess(id: string): Promise<void> {
+    const [read] = await Promise.allSettled([this.#readAccess(id)]);
+    this.access.apply(id, read);
   }
   async #after(boardId: string): Promise<void> {
     if (boardId === app.boardId) await app.refresh();
