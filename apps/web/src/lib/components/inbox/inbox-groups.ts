@@ -66,14 +66,15 @@ export function inboxGroups(items: AttentionItem[]): InboxGroup[] {
  * The page's one message (contract rule 1). Daylight greets first with the time of day's own words
  * ("Working late, Rakesh? 18 cards want you."); the other vibes say the count alone. The lede names
  * the non-empty groups, then what is running. `boards` (how many are in scope) is not said: the Show
- * row already names them, and a count appears once (rule 2).
+ * row already names them, and a count appears once (rule 2). `access` (agents' access requests waiting)
+ * leads the lede, and is the headline's count when no card waits: it never says "nothing" while one does.
  */
 export function inboxHeadline(
-  groups: InboxGroup[], boards: number, running: number, firstName: string | null, vibe: Vibe, phase: Phase = 'noon',
+  groups: InboxGroup[], boards: number, running: number, firstName: string | null, vibe: Vibe, phase: Phase = 'noon', access = 0,
 ): { h1: string; lede: string } {
   const n = groups.reduce((sum, g) => sum + g.items.length, 0);
-  const count = wantYou(n);
+  const count = wantYou(n, false, access);
   const h1 = GREETING_VIBES.has(vibe) ? `${greetNamed(phase, firstName ?? '')} ${count}` : count;
-  const lede = groupsLede(groups.map((g) => ({ key: g.key, n: g.items.length })), running);
+  const lede = groupsLede(groups.map((g) => ({ key: g.key, n: g.items.length })), running, access);
   return { h1, lede };
 }

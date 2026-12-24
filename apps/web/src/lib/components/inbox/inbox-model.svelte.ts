@@ -83,6 +83,8 @@ export class InboxStore implements OperateModel {
   get needs(): NeedRow[] { return this.loading ? [] : this.#needsAll; }
   /** The access requests waiting on the boards in scope (not narrowed by the filters: they are not cards). */
   get accessRows(): AccessRow[] { return this.loading ? [] : this.access.rows(this.boardIds); }
+  /** How many of them still wait (a decided one showing its outcome does not): the headline's count of them. */
+  get accessWaiting(): number { return this.loading ? 0 : this.access.waiting(this.boardIds); }
   readonly #needsUrgentAll = $derived.by(() => {
     const order = sortAttention(this.#needsAll.map((r) => r.item), 'urgency').map((i) => i.id);
     return [...this.#needsAll].sort((a, b) => order.indexOf(a.item.id) - order.indexOf(b.item.id));
@@ -116,7 +118,7 @@ export class InboxStore implements OperateModel {
   get headline(): { h1: string; lede: string } { return this.headlineFor(appearance.value.vibe); }
   /** The headline in a given vibe: Daylight greets first. */
   headlineFor(vibe: Vibe): { h1: string; lede: string } {
-    return inboxHeadline(inboxGroups(this.#needsAll.map((r) => r.item)), this.boardCount, this.#runningAll.length, this.firstName || null, vibe, appearance.phase);
+    return inboxHeadline(inboxGroups(this.#needsAll.map((r) => r.item)), this.boardCount, this.#runningAll.length, this.firstName || null, vibe, appearance.phase, this.access.waiting(this.boardIds));
   }
   /** What the filter row's menus offer: the agents, labels and priorities on the cards that need you, by name. */
   get filterChoices(): { agents: { id: string; name: string }[]; labels: { id: string; name: string }[]; priorities: number[] } {

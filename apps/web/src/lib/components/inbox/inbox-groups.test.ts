@@ -1,15 +1,24 @@
 // apps/web/src/lib/components/inbox/inbox-groups.test.ts
 import { describe, expect, it } from 'vitest';
+import { VIBES } from '@superjackfruitlabs/vibekit-ui';
+import { GREETING_VIBES } from '$lib/vibe-sets';
 import type { AttentionItem, AttentionKind } from '$lib/components/attention/attention';
 import { itemsFromBoard } from '$lib/components/attention/attention';
 import { realisticWorkspace, REALISTIC_NOW_MS } from '$lib/fixtures/realistic';
 import { GROUP_OF, inboxGroups, inboxHeadline, rowOffer } from './inbox-groups';
-import { GROUP_EXPLANATION } from './inbox-words';
+import { GROUP_EXPLANATION, studioAccessHeadline } from './inbox-words';
 
 const item = (kind: AttentionKind, n: number, extra: Partial<AttentionItem> = {}): AttentionItem => ({
   id: `${kind}:brd_${n % 3}:card_${n}`, kind, boardId: `brd_${n % 3}`, boardName: `Board ${n % 3}`, cardId: `card_${n}`,
   title: `Card ${n}`, stageKey: 'idea', stageName: 'Idea', headline: '', detail: null, instruction: '', actions: ['open'], ageHours: n, ...extra,
 });
+
+/** Each vibe's headline for these counts, keyed by vibe: one comparison covers every vibe. */
+const perVibe = (groups: Parameters<typeof inboxHeadline>[0], running: number, name: string | null, phase: Parameters<typeof inboxHeadline>[5], access: number) =>
+  Object.fromEntries(VIBES.map((v) => [v, inboxHeadline(groups, 3, running, name, v, phase, access)]));
+/** What every vibe says: Daylight greets first (GREETING_VIBES), the rest say the count alone. */
+const expected = (greeting: string, h1: string, lede: string) =>
+  Object.fromEntries(VIBES.map((v) => [v, { h1: GREETING_VIBES.has(v) ? `${greeting} ${h1}` : h1, lede }]));
 
 describe('inbox groups', () => {
   it('maps the nine kinds to five groups in a fixed order', () => {
@@ -63,6 +72,18 @@ describe('inbox groups', () => {
     expect(inboxHeadline(real, 3, 1, 'Rakesh', 'studio').h1).toBe('18 cards want you.');
     expect(inboxHeadline(real, 3, 1, 'Rakesh', 'studio').lede)
       .toBe('One review, one question, one stopped agent, one card over budget, and 14 cards nobody is set up to work. One running.');
+  });
+
+  it('never says nothing while agents’ access requests wait, in any vibe', () => {
+    expect(perVibe([], 0, 'Rakesh', 'night', 1)).toEqual(expected('Working late, Rakesh?', '1 access request needs you.', 'One access request. Nothing is running.'));
+    expect(perVibe([], 1, null, 'morning', 2)).toEqual(expected('Good morning.', '2 access requests need you.', 'Two access requests. One running.'));
+    // Nothing waiting at all still says so.
+    expect(perVibe([], 0, null, 'morning', 0)).toEqual(expected('Good morning.', 'Nothing needs you.', 'Nothing is running.'));
+    // Cards and requests both waiting: the headline counts the cards, the lede names the requests first.
+    const groups = inboxGroups([item('review', 0), item('blocked', 1)]);
+    expect(perVibe(groups, 0, null, 'morning', 2)).toEqual(expected('Good morning.', '2 cards want you.', 'Two access requests, one review, and one stopped agent. Nothing is running.'));
+    expect(studioAccessHeadline(1)).toBe('One access request needs you.');
+    expect(studioAccessHeadline(12)).toBe('Twelve access requests need you.');
   });
 });
 

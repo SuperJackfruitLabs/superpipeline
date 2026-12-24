@@ -26,10 +26,19 @@ export function inboxCounts(rows: readonly Kinded[]): InboxCounts {
 /** How many boards the asks come from. */
 export const askBoards = (rows: readonly Kinded[]): number => new Set(rows.map((r) => r.boardId)).size;
 
-/** "6 cards want you." / "1 card wants you." / "Nothing needs you." */
-export function wantYou(n: number, words = false): string {
+/**
+ * "6 cards want you." / "1 card wants you." / "Nothing needs you." With no card waiting but agents'
+ * access requests waiting, those instead: "1 access request needs you." Never "nothing" while one waits.
+ */
+export function wantYou(n: number, words = false, access = 0): string {
   const k = words ? numWord(n, true) : String(n);
+  if (n === 0 && access > 0) return accessWantYou(access);
   return n === 0 ? 'Nothing needs you.' : n === 1 ? `${k} card wants you.` : `${k} cards want you.`;
+}
+
+/** "1 access request needs you." / "2 access requests need you." */
+export function accessWantYou(n: number): string {
+  return n === 1 ? '1 access request needs you.' : `${n} access requests need you.`;
 }
 
 /** "and" before the last part: "a, b and c". */
@@ -77,9 +86,13 @@ export function seriesList(parts: readonly string[]): string {
   return `${parts.slice(0, -1).join(', ')}, and ${parts.at(-1)}`;
 }
 
-/** The lede under the headline: the non-empty groups in order, then what is running. */
-export function groupsLede(counts: ReadonlyArray<{ key: InboxGroupWordsKey; n: number }>, running: number): string {
-  const parts = counts.filter((c) => c.n > 0).map((c, i) => `${numWord(c.n, i === 0)} ${c.n === 1 ? GROUP_WORDS[c.key].one : GROUP_WORDS[c.key].many}`);
+/** The lede under the headline: agents' access requests first, then the non-empty groups in order, then what is running. */
+export function groupsLede(counts: ReadonlyArray<{ key: InboxGroupWordsKey; n: number }>, running: number, access = 0): string {
+  const named = [
+    ...(access > 0 ? [{ n: access, one: 'access request', many: 'access requests' }] : []),
+    ...counts.filter((c) => c.n > 0).map((c) => ({ n: c.n, one: GROUP_WORDS[c.key].one, many: GROUP_WORDS[c.key].many })),
+  ];
+  const parts = named.map((c, i) => `${numWord(c.n, i === 0)} ${c.n === 1 ? c.one : c.many}`);
   const run = running === 0 ? 'Nothing is running.' : `${numWord(running, true)} running.`;
   return parts.length ? `${seriesList(parts)}. ${run}` : run;
 }
@@ -166,6 +179,12 @@ export function studioHeadline(n: number): string {
   if (n === 0) return wantYou(0);
   const w = spelled(n);
   return `${w.charAt(0).toUpperCase()}${w.slice(1)} ${n === 1 ? 'card wants' : 'cards want'} you.`;
+}
+
+/** Studio's headline beside its figure when only access requests wait: "Two access requests need you." */
+export function studioAccessHeadline(n: number): string {
+  const w = spelled(n);
+  return `${w.charAt(0).toUpperCase()}${w.slice(1)} ${n === 1 ? 'access request needs' : 'access requests need'} you.`;
 }
 
 /** Studio's kicker over the figure: "Across three boards · nothing running". */

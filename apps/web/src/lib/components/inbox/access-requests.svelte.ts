@@ -47,6 +47,11 @@ export class AccessRequests {
     return [...live, ...lingering].toSorted((a, b) => (a.request.ts ?? '').localeCompare(b.request.ts ?? ''));
   }
 
+  /** How many requests still wait on the boards in scope (a decided one showing its outcome does not). */
+  waiting(boardIds: readonly string[]): number {
+    return this.rows(boardIds).filter((r) => !this.#decided[r.request.approvalRequestId]).length;
+  }
+
   outcome(id: string): string | null {
     return this.#decided[id]?.outcome ?? null;
   }

@@ -40,6 +40,8 @@ test('access requests head the Inbox; Grant answers the one shown on the board, 
   await expect(group).toContainText('Access requests', { timeout: 15_000 });
   // The first group on the page, before every card group.
   await expect(page.locator('.ib-group').first()).toHaveAttribute('id', 'ib-g-access');
+  // The headline counts the cards and its lede names the requests: it never contradicts the group.
+  await expect(page.locator('.ib-head')).toContainText('Two access requests,');
 
   const kai = group.locator('[data-access-row="apr_rl_access_1"]');
   await expect(kai.locator('h4')).toHaveText('coder-kai wants read on acme/estate (github) for 1 hour');

@@ -38,6 +38,9 @@ vi.mock('$app/navigation', () => ({ goto: vi.fn<() => Promise<void>>() }));
 import { app } from '$lib/stores/app.svelte';
 import { liveUpdates } from '$lib/live/live-updates.svelte';
 import { rawMachineText, repeatedParagraphs } from '$lib/composition/guards';
+import { renderInVibes, type VibeRoots } from '$lib/composition/render-vibes';
+import { VIBES } from '@superjackfruitlabs/vibekit-ui';
+import { FIGURE_HEADLINE_VIBES } from '$lib/vibe-sets';
 import { InboxStore } from './inbox-model.svelte';
 import { inboxScope } from './inbox-scope.svelte';
 import InboxPage from './InboxPage.svelte';
@@ -56,6 +59,7 @@ const stale = (boardId: string, i: number): StaleCard => ({
 });
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 let stop: (() => void) | null = null;
+let roots: VibeRoots | null = null;
 
 const settle = async () => { for (let i = 0; i < 5; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 async function page() {
@@ -107,6 +111,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
+  roots?.unmount();
+  roots = null;
   cleanup();
   stop?.();
   stop = null;
@@ -114,6 +120,49 @@ afterEach(() => {
   app.boards = [];
   app.attention = [];
   vi.clearAllMocks();
+});
+
+/** A store that has counted every board, for the four-vibe render. */
+async function counted(): Promise<InboxStore> {
+  let store!: InboxStore;
+  stop = $effect.root(() => { store = new InboxStore(); });
+  await waitFor(() => expect(store.loading).toBe(false), { timeout: 2_000 });
+  await settle();
+  return store;
+}
+const headText = (root: Element) => (root.querySelector('.ib-head')?.textContent ?? '').replace(/\s+/g, ' ').trim();
+
+describe('the Inbox headline with access requests waiting', () => {
+  it('when only access requests wait, every vibe says how many, never "nothing"', async () => {
+    // Every board with nothing on it that needs a person: no cards, gates or questions.
+    api.getBoard.mockImplementation(async (id: string) => ({ ...world.boards.find((b) => b.boardId === id), cards: [], gates: [], elicitations: [] }));
+    access.getPendingAccessRequests.mockImplementation(async (id: string) => requests[id] ?? []);
+    app.attention = [];
+    const store = await counted();
+    roots = await renderInVibes(InboxPage, { store, filters: store.filters, live: liveUpdates });
+    const r = roots;
+    const said = Object.fromEntries(VIBES.map((v) => {
+      const head = headText(r[v]);
+      return [v, {
+        nothing: /nothing (needs|is waiting on) you/i.test(head) || (r[v].querySelector('.ib-needs')?.textContent ?? '').includes('Nothing is waiting on you.'),
+        lede: head.includes('Two access requests. Nothing is running.'),
+        // Studio and Console set the count as their figure, in words beside it; the others say it as the h1.
+        count: FIGURE_HEADLINE_VIBES.has(v) ? head.includes('Two access requests need you.') && /(^|\D)2(\D|$)/.test(head) : (r[v].querySelector('.ib-head h1')?.textContent ?? '').endsWith('2 access requests need you.'),
+      }];
+    }));
+    expect(said).toEqual(Object.fromEntries(VIBES.map((v) => [v, { nothing: false, lede: true, count: true }])));
+  });
+
+  it('when cards and access requests both wait, the headline counts the cards and its lede names the requests', async () => {
+    const store = await counted();
+    roots = await renderInVibes(InboxPage, { store, filters: store.filters, live: liveUpdates });
+    const r = roots;
+    const said = Object.fromEntries(VIBES.map((v) => {
+      const head = headText(r[v]);
+      return [v, { cards: /18 cards want you\.|Eighteen cards want you\./.test(head), lede: head.includes('Two access requests, one review, one question') }];
+    }));
+    expect(said).toEqual(Object.fromEntries(VIBES.map((v) => [v, { cards: true, lede: true }])));
+  });
 });
 
 describe('Access requests in the Inbox', () => {
