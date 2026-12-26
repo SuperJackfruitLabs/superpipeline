@@ -14,6 +14,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Entries g
 
 ## Unreleased
 
+## v0.0.45 — 2026-12-26
+
 - **The Inbox shows agents' access requests and decides them.** When an agent has asked the workspace for repository access, an **Access requests** group heads Needs you, across every board in the Inbox's scope: who wants which access on which repository, for how long, for which card, when it was asked and by when to decide, the agent's reason, and every preview field verbatim under "Everything this grants". **Grant** and **Deny** answer with the request's own options, bound to the subject id and digest the row was read with, as `supi access` does; a request whose preview was cut cannot be granted from the web (the row says why), only denied. The board's refusal (not a workspace owner or admin, already decided, changed since it was read, expired) shows on the row in plain words. A decided row shows its outcome for a moment, then leaves. The Inbox's headline never says nothing needs you while a request waits: with no card waiting it counts the requests ("2 access requests need you.", Studio and Console as the figure), and with cards waiting its lede names the requests first. The requests are read with each board (its pending-questions read), on the Inbox's first read and again on that board's live events; a board whose read fails leaves the rest of the Inbox as it was. Broker (`stk-capability/v1`) approvals are not shown. The dev-only fixture import now takes a board's `approvalRequests` rows.
 
 ## v0.0.44 — 2026-12-20
