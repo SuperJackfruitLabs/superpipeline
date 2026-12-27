@@ -1306,10 +1306,19 @@ exports[`the API client, pinned > createBoard 1`] = `
   "200": {
     "requests": [
       {
+        "abortable": true,
+        "body": null,
+        "credentials": "same-origin",
+        "headers": {},
+        "method": "GET",
+        "url": "/hub/token",
+      },
+      {
         "abortable": false,
         "body": "{"name":"New","stages":[{"key":"todo","name":"To do","order":0,"ownerKind":"human"}]}",
         "credentials": null,
         "headers": {
+          "Authorization": "Bearer header.eyJleHAiOjE4OTM1NTcwNDV9.signature",
           "Content-Type": "application/json",
           "X-Tenant-Id": "tnt_dev",
         },
@@ -1325,10 +1334,19 @@ exports[`the API client, pinned > createBoard 1`] = `
   "401": {
     "requests": [
       {
+        "abortable": true,
+        "body": null,
+        "credentials": "same-origin",
+        "headers": {},
+        "method": "GET",
+        "url": "/hub/token",
+      },
+      {
         "abortable": false,
         "body": "{"name":"New","stages":[{"key":"todo","name":"To do","order":0,"ownerKind":"human"}]}",
         "credentials": null,
         "headers": {
+          "Authorization": "Bearer header.eyJleHAiOjE4OTM1NTcwNDV9.signature",
           "Content-Type": "application/json",
           "X-Tenant-Id": "tnt_dev",
         },
@@ -1346,10 +1364,19 @@ exports[`the API client, pinned > createBoard 1`] = `
   "404": {
     "requests": [
       {
+        "abortable": true,
+        "body": null,
+        "credentials": "same-origin",
+        "headers": {},
+        "method": "GET",
+        "url": "/hub/token",
+      },
+      {
         "abortable": false,
         "body": "{"name":"New","stages":[{"key":"todo","name":"To do","order":0,"ownerKind":"human"}]}",
         "credentials": null,
         "headers": {
+          "Authorization": "Bearer header.eyJleHAiOjE4OTM1NTcwNDV9.signature",
           "Content-Type": "application/json",
           "X-Tenant-Id": "tnt_dev",
         },
@@ -1367,10 +1394,19 @@ exports[`the API client, pinned > createBoard 1`] = `
   "500": {
     "requests": [
       {
+        "abortable": true,
+        "body": null,
+        "credentials": "same-origin",
+        "headers": {},
+        "method": "GET",
+        "url": "/hub/token",
+      },
+      {
         "abortable": false,
         "body": "{"name":"New","stages":[{"key":"todo","name":"To do","order":0,"ownerKind":"human"}]}",
         "credentials": null,
         "headers": {
+          "Authorization": "Bearer header.eyJleHAiOjE4OTM1NTcwNDV9.signature",
           "Content-Type": "application/json",
           "X-Tenant-Id": "tnt_dev",
         },
@@ -1388,10 +1424,19 @@ exports[`the API client, pinned > createBoard 1`] = `
   "offline": {
     "requests": [
       {
+        "abortable": true,
+        "body": null,
+        "credentials": "same-origin",
+        "headers": {},
+        "method": "GET",
+        "url": "/hub/token",
+      },
+      {
         "abortable": false,
         "body": "{"name":"New","stages":[{"key":"todo","name":"To do","order":0,"ownerKind":"human"}]}",
         "credentials": null,
         "headers": {
+          "Authorization": "Bearer header.eyJleHAiOjE4OTM1NTcwNDV9.signature",
           "Content-Type": "application/json",
           "X-Tenant-Id": "tnt_dev",
         },
@@ -8180,10 +8225,19 @@ exports[`the API client, pinned > patchStage 1`] = `
   "200": {
     "requests": [
       {
+        "abortable": true,
+        "body": null,
+        "credentials": "same-origin",
+        "headers": {},
+        "method": "GET",
+        "url": "/hub/token",
+      },
+      {
         "abortable": false,
         "body": "{"name":"N","instructions":null,"wipLimit":3}",
         "credentials": null,
         "headers": {
+          "Authorization": "Bearer header.eyJleHAiOjE4OTM1NTcwNDV9.signature",
           "Content-Type": "application/json",
           "X-Tenant-Id": "tnt_dev",
         },
@@ -8199,10 +8253,19 @@ exports[`the API client, pinned > patchStage 1`] = `
   "401": {
     "requests": [
       {
+        "abortable": true,
+        "body": null,
+        "credentials": "same-origin",
+        "headers": {},
+        "method": "GET",
+        "url": "/hub/token",
+      },
+      {
         "abortable": false,
         "body": "{"name":"N","instructions":null,"wipLimit":3}",
         "credentials": null,
         "headers": {
+          "Authorization": "Bearer header.eyJleHAiOjE4OTM1NTcwNDV9.signature",
           "Content-Type": "application/json",
           "X-Tenant-Id": "tnt_dev",
         },
@@ -8218,10 +8281,19 @@ exports[`the API client, pinned > patchStage 1`] = `
   "404": {
     "requests": [
       {
+        "abortable": true,
+        "body": null,
+        "credentials": "same-origin",
+        "headers": {},
+        "method": "GET",
+        "url": "/hub/token",
+      },
+      {
         "abortable": false,
         "body": "{"name":"N","instructions":null,"wipLimit":3}",
         "credentials": null,
         "headers": {
+          "Authorization": "Bearer header.eyJleHAiOjE4OTM1NTcwNDV9.signature",
           "Content-Type": "application/json",
           "X-Tenant-Id": "tnt_dev",
         },
@@ -8237,10 +8309,19 @@ exports[`the API client, pinned > patchStage 1`] = `
   "500": {
     "requests": [
       {
+        "abortable": true,
+        "body": null,
+        "credentials": "same-origin",
+        "headers": {},
+        "method": "GET",
+        "url": "/hub/token",
+      },
+      {
         "abortable": false,
         "body": "{"name":"N","instructions":null,"wipLimit":3}",
         "credentials": null,
         "headers": {
+          "Authorization": "Bearer header.eyJleHAiOjE4OTM1NTcwNDV9.signature",
           "Content-Type": "application/json",
           "X-Tenant-Id": "tnt_dev",
         },
@@ -8256,10 +8337,19 @@ exports[`the API client, pinned > patchStage 1`] = `
   "offline": {
     "requests": [
       {
+        "abortable": true,
+        "body": null,
+        "credentials": "same-origin",
+        "headers": {},
+        "method": "GET",
+        "url": "/hub/token",
+      },
+      {
         "abortable": false,
         "body": "{"name":"N","instructions":null,"wipLimit":3}",
         "credentials": null,
         "headers": {
+          "Authorization": "Bearer header.eyJleHAiOjE4OTM1NTcwNDV9.signature",
           "Content-Type": "application/json",
           "X-Tenant-Id": "tnt_dev",
         },
@@ -10192,10 +10282,19 @@ exports[`the API client, pinned > setStages 1`] = `
   "200": {
     "requests": [
       {
+        "abortable": true,
+        "body": null,
+        "credentials": "same-origin",
+        "headers": {},
+        "method": "GET",
+        "url": "/hub/token",
+      },
+      {
         "abortable": false,
         "body": "{"stages":[{"key":"todo","name":"To do","order":0,"ownerKind":"human"}]}",
         "credentials": null,
         "headers": {
+          "Authorization": "Bearer header.eyJleHAiOjE4OTM1NTcwNDV9.signature",
           "Content-Type": "application/json",
           "X-Tenant-Id": "tnt_dev",
         },
@@ -10211,10 +10310,19 @@ exports[`the API client, pinned > setStages 1`] = `
   "401": {
     "requests": [
       {
+        "abortable": true,
+        "body": null,
+        "credentials": "same-origin",
+        "headers": {},
+        "method": "GET",
+        "url": "/hub/token",
+      },
+      {
         "abortable": false,
         "body": "{"stages":[{"key":"todo","name":"To do","order":0,"ownerKind":"human"}]}",
         "credentials": null,
         "headers": {
+          "Authorization": "Bearer header.eyJleHAiOjE4OTM1NTcwNDV9.signature",
           "Content-Type": "application/json",
           "X-Tenant-Id": "tnt_dev",
         },
@@ -10230,10 +10338,19 @@ exports[`the API client, pinned > setStages 1`] = `
   "404": {
     "requests": [
       {
+        "abortable": true,
+        "body": null,
+        "credentials": "same-origin",
+        "headers": {},
+        "method": "GET",
+        "url": "/hub/token",
+      },
+      {
         "abortable": false,
         "body": "{"stages":[{"key":"todo","name":"To do","order":0,"ownerKind":"human"}]}",
         "credentials": null,
         "headers": {
+          "Authorization": "Bearer header.eyJleHAiOjE4OTM1NTcwNDV9.signature",
           "Content-Type": "application/json",
           "X-Tenant-Id": "tnt_dev",
         },
@@ -10249,10 +10366,19 @@ exports[`the API client, pinned > setStages 1`] = `
   "500": {
     "requests": [
       {
+        "abortable": true,
+        "body": null,
+        "credentials": "same-origin",
+        "headers": {},
+        "method": "GET",
+        "url": "/hub/token",
+      },
+      {
         "abortable": false,
         "body": "{"stages":[{"key":"todo","name":"To do","order":0,"ownerKind":"human"}]}",
         "credentials": null,
         "headers": {
+          "Authorization": "Bearer header.eyJleHAiOjE4OTM1NTcwNDV9.signature",
           "Content-Type": "application/json",
           "X-Tenant-Id": "tnt_dev",
         },
@@ -10268,10 +10394,19 @@ exports[`the API client, pinned > setStages 1`] = `
   "offline": {
     "requests": [
       {
+        "abortable": true,
+        "body": null,
+        "credentials": "same-origin",
+        "headers": {},
+        "method": "GET",
+        "url": "/hub/token",
+      },
+      {
         "abortable": false,
         "body": "{"stages":[{"key":"todo","name":"To do","order":0,"ownerKind":"human"}]}",
         "credentials": null,
         "headers": {
+          "Authorization": "Bearer header.eyJleHAiOjE4OTM1NTcwNDV9.signature",
           "Content-Type": "application/json",
           "X-Tenant-Id": "tnt_dev",
         },

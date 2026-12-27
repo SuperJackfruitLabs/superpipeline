@@ -12,7 +12,8 @@
 import { env, runInDurableObject, SELF } from 'cloudflare:test';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { __resetJwksCacheForTests } from '../src/auth/hub-jwt';
-import { ensureOrgTenant } from '../src/auth/org-tenancy';
+import { ensureOrgTenant, provisionOrgHuman } from '../src/auth/org-tenancy';
+import { signSession } from '../src/auth/session';
 import type { BoardDO, BoardInit, StageDef } from '../src/board/board-do';
 import { boardStub as stubFor } from '../src/board/stub';
 import { internalStageEditor } from '../src/board/model';
@@ -171,6 +172,55 @@ describe('decision 6: a stage\'s decision policy is a workspace admin\'s to chan
       expect(await refused.json()).toMatchObject({ error: { code: 'WORKSPACE_ADMIN_REQUIRED' } });
       const accepted = await call('POST', path, bearer(await human('prn_0000000000000000d004', 'admin-always@example.com', 'admin')), { option: 'always' });
       expect(accepted.status).toBe(200);
+    });
+  });
+});
+
+/**
+ * The web signs in with a session cookie, which carries no Accounts role; it sends the app's plane
+ * token with the writes that change decision policy, and the board takes the role from it when it
+ * names the cookie's person. Creating a board and patching a stage are coordinator routes (a bearer
+ * there is tried as an agent first), so this pins that a person's token still reaches the role.
+ */
+describe('decision 6 from the web: a session-cookie owner sends their app token', () => {
+  it('creates a board naming deciders, rewrites a gate and patches one, and is refused each without the token', async () => {
+    const ORG = 'org_0000000000000000d007';
+    const SUB = 'prn_0000000000000000d071';
+    const SECRET = 'test-session-secret-web-policy';
+    await withOrgPlane(async () => {
+      const before: unknown = Reflect.get(env, 'SESSION_SECRET');
+      Object.assign(env, { SESSION_SECRET: SECRET });
+      try {
+        const tenantId = await ensureOrgTenant(env.DB, ORG);
+        // The first person placed in the fresh tenant: its local owner, so `manage` admits them.
+        const owner = await provisionOrgHuman(env.DB, tenantId, { sub: SUB, email: 'web-policy@example.com', email_verified: true });
+        if (!owner) throw new Error('could not place the owner');
+        const cookie = { Cookie: `superpipeline_session=${await signSession({ userId: owner.userId, tenantId, exp: Date.now() + 60_000 }, SECRET)}` };
+        const withToken = { ...cookie, ...bearer(await planeToken({ sub: SUB, org: ORG, orgRole: 'owner', email: undefined, email_verified: undefined })) };
+        const DECIDING: BoardInit['stages'] = [
+          { key: 'draft', name: 'Draft', order: 0, ownerKind: 'capability', owner: 'writing' },
+          { key: 'approve', name: 'Approve', order: 1, ownerKind: 'human', gate: 'approval', approvalSubjectSchema: 'social-publish/v1', approvalDeciderPrincipalIds: [SUB] },
+        ];
+        const gateOf = async (boardId: string) => (await stagesOf(tenantId, boardId)).find((stage) => stage.key === 'review')?.gate;
+
+        const bare = await call('POST', '/v1/boards', cookie, { name: 'Publishing', stages: DECIDING });
+        expect(bare.status).toBe(403);
+        expect(await bare.json()).toMatchObject({ error: { code: 'WORKSPACE_ADMIN_REQUIRED' } });
+        expect((await call('POST', '/v1/boards', withToken, { name: 'Publishing', stages: DECIDING })).status).toBe(201);
+
+        const boardId = await seedBoard(tenantId);
+        const ungated = (await stagesOf(tenantId, boardId)).map((stage) => (stage.key === 'review' ? { ...stage, gate: 'none' as const } : stage));
+        expect((await call('PUT', `/v1/boards/${boardId}/stages`, cookie, { stages: ungated })).status).toBe(403);
+        expect((await call('PUT', `/v1/boards/${boardId}/stages`, withToken, { stages: ungated })).status).toBe(200);
+        expect(await gateOf(boardId)).toBe('none');
+
+        expect((await call('PATCH', `/v1/boards/${boardId}/stages/review`, cookie, { gate: 'approval' })).status).toBe(403);
+        expect((await call('PATCH', `/v1/boards/${boardId}/stages/review`, withToken, { gate: 'approval' })).status).toBe(200);
+        expect(await gateOf(boardId)).toBe('approval');
+      } finally {
+        if (before === undefined) Reflect.deleteProperty(env, 'SESSION_SECRET');
+        else Object.assign(env, { SESSION_SECRET: before });
+      }
     });
   });
 });

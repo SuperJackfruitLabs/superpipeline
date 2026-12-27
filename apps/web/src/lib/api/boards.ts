@@ -1,6 +1,7 @@
 /** Boards: the list, one board's snapshot, its stages, settings, profiles and live feed. */
 import { ApiError } from '../loading';
 import { fetch, headers, noteAuth, TENANT, DEV_USER } from './client';
+import { withAuthority } from '../hub-token';
 import type { Card, Reference } from './cards';
 import type { Gate, Elicitation } from './gates';
 import type { BoardUsage } from './usage';
@@ -126,8 +127,13 @@ export { DEFAULT_STAGES, BOARD_TEMPLATES, boardTemplate } from '@superpipeline/c
 
 export type { BoardTemplate, BoardTemplateStage } from '@superpipeline/contract';
 
+/**
+ * Create a board. Carries the app's token (`withAuthority`): stages that name deciders, a quorum, a
+ * hold, checks or checkpoint policy are decision policy, a workspace owner's or admin's, and on the
+ * Organization plane the cookie holds no Accounts role.
+ */
 export async function createBoard(name: string, stages: Stage[]): Promise<string> {
-  const res = await fetch('/v1/boards', { method: 'POST', headers, body: JSON.stringify({ name, stages }) });
+  const res = await fetch('/v1/boards', { method: 'POST', headers: await withAuthority(headers), body: JSON.stringify({ name, stages }) });
   if (!res.ok) throw new ApiError('createBoard', res.status);
   const data = (await res.json()) as { boardId: string };
   return data.boardId;
@@ -145,10 +151,12 @@ export async function getBoard(boardId: string): Promise<BoardSnapshot> {
  * The whole list, not a patch: order is a property of the list rather than of any stage in it, so
  * a partial update cannot express a reorder. Returns the raw response so a caller can show the
  * server's own refusal — "stage \"todo\" still holds 3 cards" is the useful sentence, and a
- * generic failure would hide the one fact the operator needs.
+ * generic failure would hide the one fact the operator needs. Carries the app's token
+ * (`withAuthority`): a gate, deciders or checkpoint policy changed here is a workspace owner's or
+ * admin's, and on the Organization plane the cookie holds no Accounts role.
  */
-export function setStages(boardId: string, stages: Stage[]): Promise<Response> {
-  return fetch(`/v1/boards/${boardId}/stages`, { method: 'PUT', headers, body: JSON.stringify({ stages }) });
+export async function setStages(boardId: string, stages: Stage[]): Promise<Response> {
+  return fetch(`/v1/boards/${boardId}/stages`, { method: 'PUT', headers: await withAuthority(headers), body: JSON.stringify({ stages }) });
 }
 
 /**
@@ -158,8 +166,9 @@ export function setStages(boardId: string, stages: Stage[]): Promise<Response> {
  * back exactly as it was read — and any edit made in between, by a person or by the board itself,
  * is overwritten by a form that never knew about it. `key` and `order` are not patchable; the
  * route refuses them by name, because reordering is a statement about the pipeline as a whole.
+ * Carries the app's token (`withAuthority`), as `setStages` does: changing a gate is decision policy.
  */
-export function patchStage(
+export async function patchStage(
   boardId: string,
   stageKey: string,
   patch: Partial<Pick<Stage, 'name' | 'owner' | 'ownerKind' | 'gate' | 'wipLimit'>> & {
@@ -169,7 +178,7 @@ export function patchStage(
 ): Promise<Response> {
   return fetch(`/v1/boards/${boardId}/stages/${encodeURIComponent(stageKey)}`, {
     method: 'PATCH',
-    headers,
+    headers: await withAuthority(headers),
     body: JSON.stringify(patch),
   });
 }
