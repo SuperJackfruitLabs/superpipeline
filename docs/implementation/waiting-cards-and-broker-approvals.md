@@ -162,7 +162,7 @@ subject-bound question follows, plus one:
 - `allow_once` only by a workspace **owner or admin**: anyone else is refused
   `WORKSPACE_ADMIN_REQUIRED` (403). On the Organization plane that is the **Accounts** workspace
   role, the `orgRole` in the verified token (a per-decision assertion carries it too); a token naming
-  none is a member, and a caller with no plane token (a session cookie) is no admin. The board's
+  none is a member. The web signs in with a session cookie, which carries no Accounts role, so its decision calls also send the app's own plane token: the role is taken from that token only when it verifies, is entitled, and names the same person and workspace as the cookie, and only for that request. A cookie with no such token is no admin; any other token is ignored. The board's
   local membership role does not count there: a fresh tenant makes its first visitor a local
   `owner`. Without the plane there are no Accounts roles, and the local membership role decides. `deny` may be chosen by any member who may work the board: a
   denial performs nothing and the broker fails closed on it.

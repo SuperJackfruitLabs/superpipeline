@@ -128,7 +128,8 @@ Decisions:
      `approvalSubjectSchema` or `approvalDeciderPrincipalIds` — through `PATCH …/stages/:key` or
      `PUT …/stages`, including adding or removing a gated stage — needs a workspace owner or admin:
      the Accounts workspace role (`orgRole`) on the Organization plane, the local membership role
-     without it. Anyone else gets `403 WORKSPACE_ADMIN_REQUIRED`; a member keeps every other stage
+     without it. From the web, whose session cookie carries no Accounts role, the role comes from the
+     app's plane token sent with the request, and only when it names the signed-in person and workspace. Anyone else gets `403 WORKSPACE_ADMIN_REQUIRED`; a member keeps every other stage
      edit. "Always allow" on a question is judged by the same role. Creating a board whose stages
      bind an approval subject or name deciders needs the same role; a plain `gate: "approval"` on a
      new board does not (it only adds a human check, and a new board has no policy to weaken).
