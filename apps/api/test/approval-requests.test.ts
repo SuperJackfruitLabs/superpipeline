@@ -22,7 +22,8 @@ import { newId } from '../src/ids';
 import { PREVIEW_TEXT_MAX } from '../src/approval-subject-kinds/kind';
 import { withIssuer } from './helpers/hub-issuer';
 import { planeToken, SERVICE, withOrgPlane } from './helpers/org-plane';
-import { ensureOrgTenant } from '../src/auth/org-tenancy';
+import { ensureOrgTenant, provisionOrgHuman } from '../src/auth/org-tenancy';
+import { signSession } from '../src/auth/session';
 
 const STAGES: BoardInit['stages'] = [{ key: 'build', name: 'Build', order: 0, ownerKind: 'capability', owner: 'build' }];
 const ISSUER = 'https://issuer-apr.test';
@@ -579,6 +580,122 @@ describe('an access request', () => {
       expect((await readBack(boardId, id)).state).toBe('pending');
       expect((await answer(boardId, id, 'usr_apr_member', { option: 'deny' })).status).toBe(200);
       expect(await readBack(boardId, id)).toMatchObject({ state: 'denied', option: 'deny' });
+    });
+  });
+});
+
+/**
+ * The web signs in with a session cookie, which carries no Accounts role, so on the plane a
+ * workspace owner answering from the browser was refused every owner-or-admin act. The app holds
+ * its own plane token (aud = this deployment) and sends it with the answer; the role comes from it
+ * only when it names the same person and workspace as the cookie, and it never changes who that is.
+ */
+const answerAs = (s: { boardId: string; id: string }, headers: Record<string, string>, body: unknown) =>
+  call('POST', `/v1/boards/${s.boardId}/elicitations/${s.id}/answer`, headers, body);
+async function stateOf(s: { tenantId: string; boardId: string; id: string }): Promise<string | null> {
+  const read = await boardStub(env, s.tenantId, s.boardId).getApprovalRequest(s.id);
+  return read.ok ? read.value.state : null;
+}
+
+describe('on the Organization plane, a session-cookie answer takes its role from the app token', () => {
+  const PLANE_ORG = 'org_0000000000000000ab05';
+  const SECRET = 'test-session-secret-web-role';
+  const OWNER_SUB = 'prn_0000000000000000ab51';
+  const OTHER_SUB = 'prn_0000000000000000ab52';
+
+  /** Plane on, a session secret set, an access request pending, and two people placed in the workspace. */
+  async function withAccessRequest<T>(fn: (s: {
+    boardId: string; id: string; tenantId: string; binding: { id: string; digest: string };
+    ownerId: string; otherId: string; cookie: (userId: string) => Promise<string>;
+  }) => Promise<T>): Promise<T> {
+    return withOrgPlane(async () => {
+      const before: unknown = Reflect.get(env, 'SESSION_SECRET');
+      Object.assign(env, { SESSION_SECRET: SECRET });
+      try {
+        const tenantId = await ensureOrgTenant(env.DB, PLANE_ORG);
+        const owner = await provisionOrgHuman(env.DB, tenantId, { sub: OWNER_SUB, email: 'web-owner@example.com', email_verified: true });
+        const other = await provisionOrgHuman(env.DB, tenantId, { sub: OTHER_SUB, email: 'web-other@example.com', email_verified: true });
+        if (!owner || !other) throw new Error('could not place the two people');
+        const boardId = await seedBoard(tenantId);
+        const svc = await planeToken({ sub: SERVICE, principalKind: 'service', org: PLANE_ORG, scope: 'access-requests:write', email: undefined, email_verified: undefined });
+        const body = accessBody();
+        const created = await createAs(boardId, svc, body);
+        expect(created.status).toBe(201);
+        const cookie = async (userId: string) =>
+          `superpipeline_session=${await signSession({ userId, tenantId, exp: Date.now() + 60_000 }, SECRET)}`;
+        return await fn({
+          boardId, id: String(created.json.approvalRequestId), tenantId, binding: { id: body.subject.id, digest: body.subject.digest },
+          ownerId: owner.userId, otherId: other.userId, cookie,
+        });
+      } finally {
+        if (before === undefined) Reflect.deleteProperty(env, 'SESSION_SECRET');
+        else Object.assign(env, { SESSION_SECRET: before });
+      }
+    });
+  }
+  const appToken = (sub: string, orgRole: string, over: Record<string, unknown> = {}, opts: Parameters<typeof planeToken>[1] = {}) =>
+    planeToken({ sub, org: PLANE_ORG, orgRole, email: undefined, email_verified: undefined, ...over }, opts);
+
+  it('grants when the cookie owner also sends their own app token naming them owner', async () => {
+    await withAccessRequest(async (s) => {
+      const res = await answerAs(s, { Cookie: await s.cookie(s.ownerId), ...bearer(await appToken(OWNER_SUB, 'owner')) }, { option: 'allow_once', subject: s.binding });
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ approvalRequest: { state: 'approved', option: 'allow_once', decidedBy: { principalId: OWNER_SUB } } });
+    });
+  });
+
+  it('refuses the same cookie with no bearer: the cookie alone carries no Accounts role', async () => {
+    await withAccessRequest(async (s) => {
+      const res = await answerAs(s, { Cookie: await s.cookie(s.ownerId) }, { option: 'allow_once', subject: s.binding });
+      expect(res.status).toBe(403);
+      expect(await res.json()).toMatchObject({ error: { code: 'WORKSPACE_ADMIN_REQUIRED' } });
+    });
+  });
+
+  it('ignores an owner token naming someone else: the cookie person is refused, and nothing is decided as the token\'s person', async () => {
+    await withAccessRequest(async (s) => {
+      const res = await answerAs(s, { Cookie: await s.cookie(s.otherId), ...bearer(await appToken(OWNER_SUB, 'owner')) }, { option: 'allow_once', subject: s.binding });
+      expect(res.status).toBe(403);
+      expect(await res.json()).toMatchObject({ error: { code: 'WORKSPACE_ADMIN_REQUIRED' } });
+      // The bearer never changes who answers: a deny made the same way is the cookie person's.
+      const denied = await answerAs(s, { Cookie: await s.cookie(s.otherId), ...bearer(await appToken(OWNER_SUB, 'owner')) }, { option: 'deny' });
+      expect(denied.status).toBe(200);
+      expect(await denied.json()).toMatchObject({ approvalRequest: { state: 'denied', decidedBy: { principalId: OTHER_SUB } } });
+    });
+  });
+
+  it('ignores an owner token for the same person in another workspace', async () => {
+    await withAccessRequest(async (s) => {
+      const elsewhere = await appToken(OWNER_SUB, 'owner', { org: 'org_0000000000000000ab06' });
+      const res = await answerAs(s, { Cookie: await s.cookie(s.ownerId), ...bearer(elsewhere) }, { option: 'allow_once', subject: s.binding });
+      expect(res.status).toBe(403);
+      expect(await res.json()).toMatchObject({ error: { code: 'WORKSPACE_ADMIN_REQUIRED' } });
+    });
+  });
+
+  it('ignores a bearer that fails verification (another key, another audience): no 401, still refused', async () => {
+    await withAccessRequest(async (s) => {
+      const stranger = (await generateKeyPair('EdDSA')).privateKey;
+      for (const bad of [
+        await appToken(OWNER_SUB, 'owner', {}, { key: stranger }),
+        await appToken(OWNER_SUB, 'owner', {}, { aud: 'https://elsewhere.test' }),
+      ]) {
+        const res = await answerAs(s, { Cookie: await s.cookie(s.ownerId), ...bearer(bad) }, { option: 'allow_once', subject: s.binding });
+        expect(res.status).toBe(403);
+        expect(await res.json()).toMatchObject({ error: { code: 'WORKSPACE_ADMIN_REQUIRED' } });
+      }
+      expect(await stateOf(s)).toBe('pending');
+    });
+  });
+
+  it('refuses when the app token names the person a member, or is not a human token', async () => {
+    await withAccessRequest(async (s) => {
+      for (const token of [await appToken(OWNER_SUB, 'member'), await appToken(OWNER_SUB, 'owner', { principalKind: 'agent' })]) {
+        const res = await answerAs(s, { Cookie: await s.cookie(s.ownerId), ...bearer(token) }, { option: 'allow_once', subject: s.binding });
+        expect(res.status).toBe(403);
+        expect(await res.json()).toMatchObject({ error: { code: 'WORKSPACE_ADMIN_REQUIRED' } });
+      }
+      expect(await stateOf(s)).toBe('pending');
     });
   });
 });

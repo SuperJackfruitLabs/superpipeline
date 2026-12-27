@@ -17,7 +17,7 @@ import {
 import { roleFor } from '../db/members';
 import { verifyHubToken, planeAudience } from './hub-jwt';
 import { orgPlaneMode } from './org-plane';
-import { resolvePlaneUser, resolvePlaneAgent, resolvePlaneService } from './org-plane-resolve';
+import { resolvePlaneUser, resolvePlaneAgent, resolvePlaneService, withSessionPlaneRole } from './org-plane-resolve';
 import type { UserPrincipal, AgentPrincipal, ServicePrincipal } from './principal';
 import { serviceExpiry } from './service-expiry';
 
@@ -44,6 +44,27 @@ export function viaFor(user: Pick<UserPrincipal, 'via'> | null | undefined, agen
 }
 
 export async function resolveUser(request: Request, env: Env): Promise<UserPrincipal | null> {
+  return (await resolveSessionUser(request, env)) ?? (await resolveDevUser(request, env));
+}
+
+/**
+ * `resolveUser`, plus the Accounts workspace role a session-cookie person brings in the app's own
+ * Organization-plane token. For the routes that decide policy by that role (`workspaceRoleFor`):
+ * a cookie carries no Accounts role, so on the plane every owner-or-admin act made from the web
+ * was refused while the same person's `supi` (a plane bearer) was not. The bearer only adds the
+ * role, and only when it names the same person and workspace (`withSessionPlaneRole`); it never
+ * changes who the user is. Plane off, or dev headers: exactly `resolveUser`.
+ *
+ * Kept apart from `resolveUser` so the callers that never decide by role do no token work.
+ */
+export async function resolveUserWithPlaneRole(request: Request, env: Env): Promise<UserPrincipal | null> {
+  const session = await resolveSessionUser(request, env);
+  if (!session) return resolveDevUser(request, env);
+  const plane = orgPlaneMode(env);
+  return plane.kind === 'on' ? withSessionPlaneRole(request, env, plane.cfg, session) : session;
+}
+
+async function resolveSessionUser(request: Request, env: Env): Promise<UserPrincipal | null> {
   const token = readSessionToken(request);
   if (token && env.SESSION_SECRET) {
     const session = await verifySession(token, env.SESSION_SECRET);
@@ -61,6 +82,10 @@ export async function resolveUser(request: Request, env: Env): Promise<UserPrinc
       };
     }
   }
+  return null;
+}
+
+async function resolveDevUser(request: Request, env: Env): Promise<UserPrincipal | null> {
   if (devAuth(env)) {
     // Browsers can't set headers on a WebSocket upgrade, so the live feed passes ?tenant= instead.
     const tenantId = request.headers.get('X-Tenant-Id') ?? new URL(request.url).searchParams.get('tenant');

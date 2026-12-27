@@ -4,7 +4,7 @@
  */
 import type { Env } from '../env';
 import type { UserPrincipal, AgentPrincipal, ServicePrincipal, McpAuth } from './principal';
-import { findAgentByExternal, findTenantByExternal } from '../db/catalog';
+import { findAgentByExternal, findTenantByExternal, findUserByExternal } from '../db/catalog';
 import { entitles, orgPlaneMode, verifyOrgPlaneVerdict, ORG_PLANE_SOURCE, type OrgPlaneClaims, type OrgPlaneConfig, type OrgPlaneVerdict } from './org-plane';
 import { ensureOrgTenant, provisionOrgHuman } from './org-tenancy';
 import { effectiveCapabilities } from '../db/implications';
@@ -91,6 +91,28 @@ export async function resolvePlaneUser(request: Request, env: Env, cfg: OrgPlane
   }
   // A token minted on a person's behalf (`act`) is the bridge speaking for them; the app's own is the web.
   return { userId: human.userId, tenantId, role: human.role, orgRole: orgRoleOf(claims), mayDispatch: claims.mayDispatch, via: claims.act?.sub ? 'matrix' : 'web' };
+}
+
+/**
+ * A session-cookie person, with the Accounts workspace role (and dispatch grant) from the app's own
+ * plane token when the request carries one that names them.
+ *
+ * The web signs in with a cookie, which carries no Accounts role; the app also holds a short-lived
+ * plane token for this deployment and sends it with the acts that need the role. The token counts
+ * only if it verifies for this audience, is a HUMAN token entitled to superpipeline, and maps to the
+ * SAME local user and tenant as the cookie, by lookups only (nothing is provisioned or adopted
+ * here). Anything else is ignored: the cookie person stands, with no Accounts role, and the request
+ * is not refused for it. The token never changes who the user is.
+ */
+export async function withSessionPlaneRole(request: Request, env: Env, cfg: OrgPlaneConfig, user: UserPrincipal): Promise<UserPrincipal> {
+  const claims = await planeClaimsFor(request, cfg, cfg.audience);
+  if (!claims || !entitles(claims) || claims.principalKind !== 'human') return user;
+  const [tenantId, mapped] = await Promise.all([
+    findTenantByExternal(env.DB, ORG_PLANE_SOURCE, claims.org),
+    findUserByExternal(env.DB, ORG_PLANE_SOURCE, claims.sub),
+  ]);
+  if (!tenantId || tenantId !== user.tenantId || !mapped || mapped.id !== user.userId) return user;
+  return { ...user, orgRole: orgRoleOf(claims), mayDispatch: claims.mayDispatch };
 }
 
 /** A human token's Accounts workspace role: `owner` or `admin` as named, anything else `member` (fails closed). */

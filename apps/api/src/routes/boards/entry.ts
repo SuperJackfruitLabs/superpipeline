@@ -1,5 +1,5 @@
 // The board routes' door: the caller is resolved here, before any board route runs.
-import { resolveUser, resolveAgent, type UserPrincipal, type AgentPrincipal, resolveHubUser, resolveHubAgent } from '../../auth/resolve';
+import { resolveUserWithPlaneRole, resolveAgent, type UserPrincipal, type AgentPrincipal, resolveHubUser, resolveHubAgent } from '../../auth/resolve';
 import { requiredScope, scopePermits, SCOPE_FORBIDDEN } from '../../auth/scopes';
 import { boardStub } from '../../board/stub';
 import type { Capability } from '../../db/members';
@@ -180,7 +180,9 @@ export async function boards({ request, env, url, path }: WorkerRequest, match: 
    * is not a value this flow can prove is set.
    */
   const resolveHumanOrRefuse = async (): Promise<UserPrincipal | Response> => {
-    let human = await resolveUser(request, env);
+    // With the Accounts role from the app's plane token when it names this cookie's person: the
+    // board's routes are where that role decides (`workspaceRoleFor`).
+    let human = await resolveUserWithPlaneRole(request, env);
     // A hub-issued token is accepted on the human routes too, because the
     // routes that QUEUE work are where authority has to arrive: the grant is
     // recorded with the card and outlives the token that carried it.
