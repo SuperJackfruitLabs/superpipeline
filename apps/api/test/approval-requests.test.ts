@@ -592,6 +592,13 @@ describe('an access request', () => {
  */
 const answerAs = (s: { boardId: string; id: string }, headers: Record<string, string>, body: unknown) =>
   call('POST', `/v1/boards/${s.boardId}/elicitations/${s.id}/answer`, headers, body);
+async function rowCount(table: 'users' | 'memberships' | 'tenants'): Promise<number> {
+  return Number(await env.DB.prepare(`SELECT COUNT(*) AS n FROM ${table}`).first('n'));
+}
+/** How many people, memberships and workspaces exist: what placing someone would change. */
+async function placementCounts(): Promise<number[]> {
+  return [await rowCount('users'), await rowCount('memberships'), await rowCount('tenants')];
+}
 async function stateOf(s: { tenantId: string; boardId: string; id: string }): Promise<string | null> {
   const read = await boardStub(env, s.tenantId, s.boardId).getApprovalRequest(s.id);
   return read.ok ? read.value.state : null;
@@ -756,6 +763,34 @@ describe('on the Organization plane, a session-cookie answer takes its role from
       const alone = await queue(cookie);
       const withToken = await queue({ ...cookie, ...bearer(await appToken(OWNER_SUB, 'owner', { mayDispatch: ['prn_0000000000000000ab59'] })) });
       expect(withToken).toEqual(alone);
+    });
+  });
+
+  it('a bearer naming an unknown person, or an org with no workspace here, places nobody: users, memberships and tenants are unchanged', async () => {
+    await withAccessRequest(async (s) => {
+      const before = await placementCounts();
+      for (const token of [
+        await appToken('prn_0000000000000000ab5a', 'owner', { email: 'stranger@example.com', email_verified: true }),
+        await appToken(OWNER_SUB, 'owner', { org: 'org_0000000000000000ab5b', email: 'web-owner@example.com', email_verified: true }),
+      ]) {
+        const res = await answerAs(s, { Cookie: await s.cookie(s.ownerId), ...bearer(token) }, { option: 'allow_once', subject: s.binding });
+        expect(res.status).toBe(403);
+        expect(await res.json()).toMatchObject({ error: { code: 'WORKSPACE_ADMIN_REQUIRED' } });
+      }
+      expect(await placementCounts()).toEqual(before);
+    });
+  });
+
+  it('an owner token for another real workspace the same person belongs to adds no role on the cookie\'s workspace', async () => {
+    await withAccessRequest(async (s) => {
+      const SECOND_ORG = 'org_0000000000000000ab5c';
+      const second = await ensureOrgTenant(env.DB, SECOND_ORG);
+      const there = await provisionOrgHuman(env.DB, second, { sub: OWNER_SUB, email: 'web-owner@example.com', email_verified: true });
+      expect(there?.userId).toBe(s.ownerId);
+      const res = await answerAs(s, { Cookie: await s.cookie(s.ownerId), ...bearer(await appToken(OWNER_SUB, 'owner', { org: SECOND_ORG })) }, { option: 'allow_once', subject: s.binding });
+      expect(res.status).toBe(403);
+      expect(await res.json()).toMatchObject({ error: { code: 'WORKSPACE_ADMIN_REQUIRED' } });
+      expect(await stateOf(s)).toBe('pending');
     });
   });
 });
