@@ -10,6 +10,7 @@ import { ensureOrgTenant, provisionOrgHuman } from './org-tenancy';
 import { effectiveCapabilities } from '../db/implications';
 import { logWarn } from '../log';
 import { serviceExpiry } from './service-expiry';
+import { readSessionToken, verifySession } from './session';
 
 export function bearerOf(request: Request): string | null {
   const m = (request.headers.get('Authorization') ?? '').match(/^Bearer\s+(.+)$/i);
@@ -75,8 +76,21 @@ export async function entitlementRefusal(request: Request, env: Env): Promise<Re
   const audience = path === '/mcp' ? mode.cfg.mcpAudience : mode.cfg.audience;
   const verdict = await planeVerdictFor(request, mode.cfg, audience);
   if (!verdict) return null;
-  if (!verdict.ok) return verdict.reason === 'jwks_unavailable' ? tokenCheckUnavailable(verdict.retryAfterS) : null;
-  return entitles(verdict.claims) ? null : productNotEnabled(verdict.claims.org);
+  const refusal = !verdict.ok
+    ? verdict.reason === 'jwks_unavailable' ? tokenCheckUnavailable(verdict.retryAfterS) : null
+    : entitles(verdict.claims) ? null : productNotEnabled(verdict.claims.org);
+  // A person signed in with a session cookie is who this request is: the web sends the app's
+  // plane token beside the cookie only to carry an Accounts role (`withSessionPlaneRole`). A bearer
+  // that cannot be checked, or is not entitled, then adds no role, and refusing the whole request
+  // on it would let a key-set outage block a Deny or a stage rename. Without a cookie that
+  // verifies, the bearer is the credential and both refusals stand.
+  if (refusal && (await hasVerifiedSession(request, env))) return null;
+  return refusal;
+}
+
+async function hasVerifiedSession(request: Request, env: Env): Promise<boolean> {
+  const token = readSessionToken(request);
+  return !!token && !!env.SESSION_SECRET && (await verifySession(token, env.SESSION_SECRET)) !== null;
 }
 
 export async function resolvePlaneUser(request: Request, env: Env, cfg: OrgPlaneConfig): Promise<UserPrincipal | null> {

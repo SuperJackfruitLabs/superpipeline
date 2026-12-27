@@ -607,7 +607,14 @@ describe('on the Organization plane, a session-cookie answer takes its role from
   async function withAccessRequest<T>(fn: (s: {
     boardId: string; id: string; tenantId: string; binding: { id: string; digest: string };
     ownerId: string; otherId: string; cookie: (userId: string) => Promise<string>;
+    /** From here on the plane's key set cannot be fetched (a cold cache, the issuer answering 502). */
+    keysDown: () => void;
   }) => Promise<T>): Promise<T> {
+    let keysUp = true;
+    const keysDown = () => {
+      keysUp = false;
+      __resetJwksCacheForTests();
+    };
     return withOrgPlane(async () => {
       const before: unknown = Reflect.get(env, 'SESSION_SECRET');
       Object.assign(env, { SESSION_SECRET: SECRET });
@@ -625,13 +632,13 @@ describe('on the Organization plane, a session-cookie answer takes its role from
           `superpipeline_session=${await signSession({ userId, tenantId, exp: Date.now() + 60_000 }, SECRET)}`;
         return await fn({
           boardId, id: String(created.json.approvalRequestId), tenantId, binding: { id: body.subject.id, digest: body.subject.digest },
-          ownerId: owner.userId, otherId: other.userId, cookie,
+          ownerId: owner.userId, otherId: other.userId, cookie, keysDown,
         });
       } finally {
         if (before === undefined) Reflect.deleteProperty(env, 'SESSION_SECRET');
         else Object.assign(env, { SESSION_SECRET: before });
       }
-    });
+    }, undefined, (jwks) => (keysUp ? new Response(jwks, { headers: { 'content-type': 'application/json' } }) : new Response('bad gateway', { status: 502 })));
   }
   const appToken = (sub: string, orgRole: string, over: Record<string, unknown> = {}, opts: Parameters<typeof planeToken>[1] = {}) =>
     planeToken({ sub, org: PLANE_ORG, orgRole, email: undefined, email_verified: undefined, ...over }, opts);
@@ -696,6 +703,43 @@ describe('on the Organization plane, a session-cookie answer takes its role from
         expect(await res.json()).toMatchObject({ error: { code: 'WORKSPACE_ADMIN_REQUIRED' } });
       }
       expect(await stateOf(s)).toBe('pending');
+    });
+  });
+
+  it('during an Accounts key-set outage, a cookie person is not refused on the bearer: Deny lands, Grant is refused for the role, not 503', async () => {
+    await withAccessRequest(async (s) => {
+      const token = await appToken(OWNER_SUB, 'owner');
+      s.keysDown();
+      const headers = { Cookie: await s.cookie(s.ownerId), ...bearer(token) };
+      const grant = await answerAs(s, headers, { option: 'allow_once', subject: s.binding });
+      expect(grant.status).toBe(403);
+      expect(await grant.json()).toMatchObject({ error: { code: 'WORKSPACE_ADMIN_REQUIRED' } });
+      const deny = await answerAs(s, headers, { option: 'deny' });
+      expect(deny.status).toBe(200);
+      expect(await deny.json()).toMatchObject({ approvalRequest: { state: 'denied', decidedBy: { principalId: OWNER_SUB } } });
+    });
+  });
+
+  // The board list: the check runs before routing, so any route shows it (the decision routes'
+  // HTTP contracts list no 503, which is a separate matter from this change).
+  it('without a cookie, a bearer that cannot be checked is still 503; with one, the cookie person reads on', async () => {
+    await withAccessRequest(async (s) => {
+      const token = await appToken(OWNER_SUB, 'owner');
+      s.keysDown();
+      const bare = await call('GET', '/v1/boards', bearer(token));
+      expect(bare.status).toBe(503);
+      expect(await bare.json()).toMatchObject({ error: 'token_check_unavailable' });
+      expect((await call('GET', '/v1/boards', { Cookie: await s.cookie(s.ownerId), ...bearer(token) })).status).toBe(200);
+    });
+  });
+
+  it('a cookie person with a verified bearer not entitled to superpipeline is not refused product_not_enabled, and gains no role', async () => {
+    await withAccessRequest(async (s) => {
+      const headers = { Cookie: await s.cookie(s.ownerId), ...bearer(await appToken(OWNER_SUB, 'owner', { ent: [] })) };
+      const grant = await answerAs(s, headers, { option: 'allow_once', subject: s.binding });
+      expect(grant.status).toBe(403);
+      expect(await grant.json()).toMatchObject({ error: { code: 'WORKSPACE_ADMIN_REQUIRED' } });
+      expect((await answerAs(s, headers, { option: 'deny' })).status).toBe(200);
     });
   });
 });
