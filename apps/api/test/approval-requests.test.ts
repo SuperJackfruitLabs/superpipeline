@@ -742,4 +742,20 @@ describe('on the Organization plane, a session-cookie answer takes its role from
       expect((await answerAs(s, headers, { option: 'deny' })).status).toBe(200);
     });
   });
+
+  it('a card queued with cookie and bearer records the same queuedGrant as with the cookie alone', async () => {
+    await withAccessRequest(async (s) => {
+      const queue = async (headers: Record<string, string>) => {
+        const res = await call('POST', `/v1/boards/${s.boardId}/cards`, headers, { title: 'From the web' });
+        expect(res.status).toBe(201);
+        const json: unknown = await res.json();
+        const card = isRecord(json) && isRecord(json.card) ? json.card : {};
+        return card.queuedGrant;
+      };
+      const cookie = { Cookie: await s.cookie(s.ownerId) };
+      const alone = await queue(cookie);
+      const withToken = await queue({ ...cookie, ...bearer(await appToken(OWNER_SUB, 'owner', { mayDispatch: ['prn_0000000000000000ab59'] })) });
+      expect(withToken).toEqual(alone);
+    });
+  });
 });

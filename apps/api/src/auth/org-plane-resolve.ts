@@ -108,8 +108,9 @@ export async function resolvePlaneUser(request: Request, env: Env, cfg: OrgPlane
 }
 
 /**
- * A session-cookie person, with the Accounts workspace role (and dispatch grant) from the app's own
- * plane token when the request carries one that names them.
+ * A session-cookie person, with the Accounts workspace role from the app's own plane token when the
+ * request carries one that names them. Only the role: the dispatch grant a card records is left as
+ * the cookie path has always recorded it.
  *
  * The web signs in with a cookie, which carries no Accounts role; the app also holds a short-lived
  * plane token for this deployment and sends it with the acts that need the role. The token counts
@@ -126,7 +127,7 @@ export async function withSessionPlaneRole(request: Request, env: Env, cfg: OrgP
     findUserByExternal(env.DB, ORG_PLANE_SOURCE, claims.sub),
   ]);
   if (!tenantId || tenantId !== user.tenantId || !mapped || mapped.id !== user.userId) return user;
-  return { ...user, orgRole: orgRoleOf(claims), mayDispatch: claims.mayDispatch };
+  return { ...user, orgRole: orgRoleOf(claims) };
 }
 
 /** A human token's Accounts workspace role: `owner` or `admin` as named, anything else `member` (fails closed). */
