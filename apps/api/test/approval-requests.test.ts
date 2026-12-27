@@ -740,6 +740,21 @@ describe('on the Organization plane, a session-cookie answer takes its role from
     });
   });
 
+  it('a forged or expired cookie does not lift the 503: with the key set unreachable the bearer is still the credential', async () => {
+    await withAccessRequest(async (s) => {
+      const token = await appToken(OWNER_SUB, 'owner');
+      s.keysDown();
+      const valid = await s.cookie(s.ownerId);
+      const forged = `${valid.slice(0, -4)}${valid.endsWith('0000') ? '1111' : '0000'}`;
+      const expired = `superpipeline_session=${await signSession({ userId: s.ownerId, tenantId: s.tenantId, exp: Date.now() - 1000 }, SECRET)}`;
+      for (const cookie of [forged, expired]) {
+        const res = await call('GET', '/v1/boards', { Cookie: cookie, ...bearer(token) });
+        expect(res.status).toBe(503);
+        expect(await res.json()).toMatchObject({ error: 'token_check_unavailable' });
+      }
+    });
+  });
+
   it('a cookie person with a verified bearer not entitled to superpipeline is not refused product_not_enabled, and gains no role', async () => {
     await withAccessRequest(async (s) => {
       const headers = { Cookie: await s.cookie(s.ownerId), ...bearer(await appToken(OWNER_SUB, 'owner', { ent: [] })) };
