@@ -611,10 +611,19 @@ exports[`the API client, pinned > answerElicitation 1`] = `
   "200": {
     "requests": [
       {
+        "abortable": true,
+        "body": null,
+        "credentials": "same-origin",
+        "headers": {},
+        "method": "GET",
+        "url": "/hub/token",
+      },
+      {
         "abortable": false,
         "body": "{"option":"yes","text":"sure"}",
         "credentials": null,
         "headers": {
+          "Authorization": "Bearer header.eyJleHAiOjE4OTM1NTcwNDV9.signature",
           "Content-Type": "application/json",
           "X-Tenant-Id": "tnt_dev",
         },
@@ -630,10 +639,19 @@ exports[`the API client, pinned > answerElicitation 1`] = `
   "401": {
     "requests": [
       {
+        "abortable": true,
+        "body": null,
+        "credentials": "same-origin",
+        "headers": {},
+        "method": "GET",
+        "url": "/hub/token",
+      },
+      {
         "abortable": false,
         "body": "{"option":"yes","text":"sure"}",
         "credentials": null,
         "headers": {
+          "Authorization": "Bearer header.eyJleHAiOjE4OTM1NTcwNDV9.signature",
           "Content-Type": "application/json",
           "X-Tenant-Id": "tnt_dev",
         },
@@ -649,10 +667,19 @@ exports[`the API client, pinned > answerElicitation 1`] = `
   "404": {
     "requests": [
       {
+        "abortable": true,
+        "body": null,
+        "credentials": "same-origin",
+        "headers": {},
+        "method": "GET",
+        "url": "/hub/token",
+      },
+      {
         "abortable": false,
         "body": "{"option":"yes","text":"sure"}",
         "credentials": null,
         "headers": {
+          "Authorization": "Bearer header.eyJleHAiOjE4OTM1NTcwNDV9.signature",
           "Content-Type": "application/json",
           "X-Tenant-Id": "tnt_dev",
         },
@@ -668,10 +695,19 @@ exports[`the API client, pinned > answerElicitation 1`] = `
   "500": {
     "requests": [
       {
+        "abortable": true,
+        "body": null,
+        "credentials": "same-origin",
+        "headers": {},
+        "method": "GET",
+        "url": "/hub/token",
+      },
+      {
         "abortable": false,
         "body": "{"option":"yes","text":"sure"}",
         "credentials": null,
         "headers": {
+          "Authorization": "Bearer header.eyJleHAiOjE4OTM1NTcwNDV9.signature",
           "Content-Type": "application/json",
           "X-Tenant-Id": "tnt_dev",
         },
@@ -687,10 +723,19 @@ exports[`the API client, pinned > answerElicitation 1`] = `
   "offline": {
     "requests": [
       {
+        "abortable": true,
+        "body": null,
+        "credentials": "same-origin",
+        "headers": {},
+        "method": "GET",
+        "url": "/hub/token",
+      },
+      {
         "abortable": false,
         "body": "{"option":"yes","text":"sure"}",
         "credentials": null,
         "headers": {
+          "Authorization": "Bearer header.eyJleHAiOjE4OTM1NTcwNDV9.signature",
           "Content-Type": "application/json",
           "X-Tenant-Id": "tnt_dev",
         },
@@ -8957,10 +9002,19 @@ exports[`the API client, pinned > resolveGate 1`] = `
   "200": {
     "requests": [
       {
+        "abortable": true,
+        "body": null,
+        "credentials": "same-origin",
+        "headers": {},
+        "method": "GET",
+        "url": "/hub/token",
+      },
+      {
         "abortable": false,
         "body": "{"decision":"approve"}",
         "credentials": null,
         "headers": {
+          "Authorization": "Bearer header.eyJleHAiOjE4OTM1NTcwNDV9.signature",
           "Content-Type": "application/json",
           "X-Tenant-Id": "tnt_dev",
         },
@@ -8976,10 +9030,19 @@ exports[`the API client, pinned > resolveGate 1`] = `
   "401": {
     "requests": [
       {
+        "abortable": true,
+        "body": null,
+        "credentials": "same-origin",
+        "headers": {},
+        "method": "GET",
+        "url": "/hub/token",
+      },
+      {
         "abortable": false,
         "body": "{"decision":"approve"}",
         "credentials": null,
         "headers": {
+          "Authorization": "Bearer header.eyJleHAiOjE4OTM1NTcwNDV9.signature",
           "Content-Type": "application/json",
           "X-Tenant-Id": "tnt_dev",
         },
@@ -8995,10 +9058,19 @@ exports[`the API client, pinned > resolveGate 1`] = `
   "404": {
     "requests": [
       {
+        "abortable": true,
+        "body": null,
+        "credentials": "same-origin",
+        "headers": {},
+        "method": "GET",
+        "url": "/hub/token",
+      },
+      {
         "abortable": false,
         "body": "{"decision":"approve"}",
         "credentials": null,
         "headers": {
+          "Authorization": "Bearer header.eyJleHAiOjE4OTM1NTcwNDV9.signature",
           "Content-Type": "application/json",
           "X-Tenant-Id": "tnt_dev",
         },
@@ -9014,10 +9086,19 @@ exports[`the API client, pinned > resolveGate 1`] = `
   "500": {
     "requests": [
       {
+        "abortable": true,
+        "body": null,
+        "credentials": "same-origin",
+        "headers": {},
+        "method": "GET",
+        "url": "/hub/token",
+      },
+      {
         "abortable": false,
         "body": "{"decision":"approve"}",
         "credentials": null,
         "headers": {
+          "Authorization": "Bearer header.eyJleHAiOjE4OTM1NTcwNDV9.signature",
           "Content-Type": "application/json",
           "X-Tenant-Id": "tnt_dev",
         },
@@ -9033,10 +9114,19 @@ exports[`the API client, pinned > resolveGate 1`] = `
   "offline": {
     "requests": [
       {
+        "abortable": true,
+        "body": null,
+        "credentials": "same-origin",
+        "headers": {},
+        "method": "GET",
+        "url": "/hub/token",
+      },
+      {
         "abortable": false,
         "body": "{"decision":"approve"}",
         "credentials": null,
         "headers": {
+          "Authorization": "Bearer header.eyJleHAiOjE4OTM1NTcwNDV9.signature",
           "Content-Type": "application/json",
           "X-Tenant-Id": "tnt_dev",
         },
@@ -9058,10 +9148,19 @@ exports[`the API client, pinned > resolveGate subject 1`] = `
   "200": {
     "requests": [
       {
+        "abortable": true,
+        "body": null,
+        "credentials": "same-origin",
+        "headers": {},
+        "method": "GET",
+        "url": "/hub/token",
+      },
+      {
         "abortable": false,
         "body": "{"decision":"request_changes","comment":"rename","approvalSubjectId":"aps_1","approvalSubjectDigest":"sha256:x"}",
         "credentials": null,
         "headers": {
+          "Authorization": "Bearer header.eyJleHAiOjE4OTM1NTcwNDV9.signature",
           "Content-Type": "application/json",
           "X-Tenant-Id": "tnt_dev",
         },
@@ -9077,10 +9176,19 @@ exports[`the API client, pinned > resolveGate subject 1`] = `
   "401": {
     "requests": [
       {
+        "abortable": true,
+        "body": null,
+        "credentials": "same-origin",
+        "headers": {},
+        "method": "GET",
+        "url": "/hub/token",
+      },
+      {
         "abortable": false,
         "body": "{"decision":"request_changes","comment":"rename","approvalSubjectId":"aps_1","approvalSubjectDigest":"sha256:x"}",
         "credentials": null,
         "headers": {
+          "Authorization": "Bearer header.eyJleHAiOjE4OTM1NTcwNDV9.signature",
           "Content-Type": "application/json",
           "X-Tenant-Id": "tnt_dev",
         },
@@ -9096,10 +9204,19 @@ exports[`the API client, pinned > resolveGate subject 1`] = `
   "404": {
     "requests": [
       {
+        "abortable": true,
+        "body": null,
+        "credentials": "same-origin",
+        "headers": {},
+        "method": "GET",
+        "url": "/hub/token",
+      },
+      {
         "abortable": false,
         "body": "{"decision":"request_changes","comment":"rename","approvalSubjectId":"aps_1","approvalSubjectDigest":"sha256:x"}",
         "credentials": null,
         "headers": {
+          "Authorization": "Bearer header.eyJleHAiOjE4OTM1NTcwNDV9.signature",
           "Content-Type": "application/json",
           "X-Tenant-Id": "tnt_dev",
         },
@@ -9115,10 +9232,19 @@ exports[`the API client, pinned > resolveGate subject 1`] = `
   "500": {
     "requests": [
       {
+        "abortable": true,
+        "body": null,
+        "credentials": "same-origin",
+        "headers": {},
+        "method": "GET",
+        "url": "/hub/token",
+      },
+      {
         "abortable": false,
         "body": "{"decision":"request_changes","comment":"rename","approvalSubjectId":"aps_1","approvalSubjectDigest":"sha256:x"}",
         "credentials": null,
         "headers": {
+          "Authorization": "Bearer header.eyJleHAiOjE4OTM1NTcwNDV9.signature",
           "Content-Type": "application/json",
           "X-Tenant-Id": "tnt_dev",
         },
@@ -9134,10 +9260,19 @@ exports[`the API client, pinned > resolveGate subject 1`] = `
   "offline": {
     "requests": [
       {
+        "abortable": true,
+        "body": null,
+        "credentials": "same-origin",
+        "headers": {},
+        "method": "GET",
+        "url": "/hub/token",
+      },
+      {
         "abortable": false,
         "body": "{"decision":"request_changes","comment":"rename","approvalSubjectId":"aps_1","approvalSubjectDigest":"sha256:x"}",
         "credentials": null,
         "headers": {
+          "Authorization": "Bearer header.eyJleHAiOjE4OTM1NTcwNDV9.signature",
           "Content-Type": "application/json",
           "X-Tenant-Id": "tnt_dev",
         },

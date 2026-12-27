@@ -10,6 +10,7 @@
  */
 import { ApiError } from '../loading';
 import { fetch, headers, noteAuth } from './client';
+import { withAuthority } from '../hub-token';
 
 /** The subject schema an access request carries. Broker (`stk-capability/v1`) approvals are left out. */
 export const ACCESS_REQUEST_SCHEMA = 'access-request/v1';
@@ -55,7 +56,11 @@ export async function getPendingAccessRequests(boardId: string): Promise<Pending
   return items.filter(isAccessRequest);
 }
 
-/** Answer one access request with one of its own options, bound to the subject the person was shown. */
-export function answerAccessRequest(boardId: string, approvalRequestId: string, body: { option: string; subject: { id: string; digest: string } }): Promise<Response> {
-  return fetch(`/v1/boards/${boardId}/elicitations/${approvalRequestId}/answer`, { method: 'POST', headers, body: JSON.stringify(body) }).then(noteAuth);
+/**
+ * Answer one access request with one of its own options, bound to the subject the person was shown.
+ * Carries the app's token (`withAuthority`): on the Organization plane the cookie holds no Accounts
+ * role, and granting needs a workspace owner or admin.
+ */
+export async function answerAccessRequest(boardId: string, approvalRequestId: string, body: { option: string; subject: { id: string; digest: string } }): Promise<Response> {
+  return fetch(`/v1/boards/${boardId}/elicitations/${approvalRequestId}/answer`, { method: 'POST', headers: await withAuthority(headers), body: JSON.stringify(body) }).then(noteAuth);
 }

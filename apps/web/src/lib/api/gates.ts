@@ -1,6 +1,7 @@
 /** Approval gates and questions, and deciding them. */
 import type { Reference } from './references';
 import { fetch, headers, noteAuth } from './client';
+import { withAuthority } from '../hub-token';
 
 export interface GateOption {
   name: string;
@@ -112,8 +113,12 @@ export interface ApprovalDetail {
   digest: string;
 }
 
-/** Resolve an approval gate. The resolver identity is the signed-in user (set by the server). */
-export function resolveGate(
+/**
+ * Resolve an approval gate. The resolver identity is the signed-in user (set by the server). Carries
+ * the app's token (`withAuthority`) so that on the Organization plane an owner's or admin's decision
+ * counts as one (a quorum from admins reads the Accounts role, which the cookie does not hold).
+ */
+export async function resolveGate(
   boardId: string,
   gateId: string,
   decision: GateDecision,
@@ -122,7 +127,7 @@ export function resolveGate(
 ): Promise<Response> {
   return fetch(`/v1/boards/${boardId}/gates/${gateId}/resolve`, {
     method: 'POST',
-    headers,
+    headers: await withAuthority(headers),
     body: JSON.stringify({
       decision,
       comment,
@@ -147,16 +152,18 @@ export function updateApprovalDelivery(
 
 /**
  * Answer an agent's question. The answerer is the signed-in user (set by the server), which is also
- * how the board refuses an agent answering its own question.
+ * how the board refuses an agent answering its own question. Carries the app's token
+ * (`withAuthority`): "Always allow" needs a workspace owner or admin, and on the Organization plane
+ * the cookie holds no Accounts role.
  */
-export function answerElicitation(
+export async function answerElicitation(
   boardId: string,
   elicitationId: string,
   answer: { option?: string; text?: string; subject?: { id: string; digest: string } },
 ): Promise<Response> {
   return fetch(`/v1/boards/${boardId}/elicitations/${elicitationId}/answer`, {
     method: 'POST',
-    headers,
+    headers: await withAuthority(headers),
     body: JSON.stringify(answer),
   });
 }
